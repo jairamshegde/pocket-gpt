@@ -13,7 +13,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: List[Message]
-    model: Optional[str] = "gemma3:270m-it-fp16"
+    model: Optional[str] = "gemma3:1b-it-fp16"
 
 @router.post("/chat")
 async def chat(request: ChatRequest, raw_request: Request):
