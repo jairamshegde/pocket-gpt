@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Micro ChatGPT 2026</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
     <style>
         :root {
             --color-text: #2B2B2B;
@@ -22,7 +24,8 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
+            font-family: 'IBM Plex Sans', sans-serif;
+            font-size: 17px;
         }
 
         body {
@@ -101,8 +104,15 @@
         }
 
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .avatar {
@@ -149,7 +159,7 @@
             border: 1px solid var(--color-border);
             border-radius: 12px;
             padding: 0.75rem 1rem;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
             transition: border-color 0.2s ease;
         }
 
@@ -198,6 +208,14 @@
             cursor: not-allowed;
         }
 
+        .stop-btn {
+            background-color: #2b2b2b;
+        }
+
+        .stop-btn:hover {
+            background-color: #000;
+        }
+
         /* Markdown-ish styling */
         .content pre {
             background: #f4f4f4;
@@ -215,13 +233,12 @@
         }
     </style>
 </head>
+
 <body>
     <aside>
         <button class="new-chat-btn">
             <span>+</span> New Chat
         </button>
-        <div style="flex: 1"></div>
-        <div style="font-size: 0.8rem; color: #888;">Micro ChatGPT v2026</div>
     </aside>
 
     <main>
@@ -233,7 +250,15 @@
             <div class="input-wrapper">
                 <textarea id="user-input" placeholder="Message Micro ChatGPT..." rows="1"></textarea>
                 <button id="send-btn" class="send-btn">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    <svg class="send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    <svg class="stop-icon" style="display: none;" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="6" width="12" height="12"></rect>
+                    </svg>
                 </button>
             </div>
         </div>
@@ -245,6 +270,8 @@
         const sendBtn = document.getElementById('send-btn');
 
         let chatHistory = [];
+        let currentAbortController = null;
+        let isGenerating = false;
 
         // Auto-resize textarea
         userInput.addEventListener('input', () => {
@@ -252,32 +279,65 @@
             userInput.style.height = userInput.scrollHeight + 'px';
         });
 
+        function toggleGenerating(state) {
+            isGenerating = state;
+            const sendIcon = document.querySelector('.send-icon');
+            const stopIcon = document.querySelector('.stop-icon');
+
+            if (isGenerating) {
+                sendBtn.classList.add('stop-btn');
+                sendIcon.style.display = 'none';
+                stopIcon.style.display = 'block';
+            } else {
+                sendBtn.classList.remove('stop-btn');
+                sendIcon.style.display = 'block';
+                stopIcon.style.display = 'none';
+            }
+        }
+
+        function stopStreaming() {
+            if (currentAbortController) {
+                currentAbortController.abort();
+                currentAbortController = null;
+                toggleGenerating(false);
+            }
+        }
+
         async function sendMessage() {
+            if (isGenerating) {
+                stopStreaming();
+                return;
+            }
+
             const content = userInput.value.trim();
             if (!content) return;
 
             // Clear input
             userInput.value = '';
             userInput.style.height = 'auto';
-            
+
             // Add user message to UI
             addMessage('user', content);
-            
+
             // Prepare messages for API
             chatHistory.push({ role: 'user', content });
+
+            toggleGenerating(true);
+            currentAbortController = new AbortController();
 
             try {
                 const response = await fetch('/api/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messages: chatHistory })
+                    body: JSON.stringify({ messages: chatHistory }),
+                    signal: currentAbortController.signal
                 });
 
                 if (!response.ok) throw new Error('Failed to fetch');
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
-                
+
                 let aiMessageElement = addMessage('assistant', '');
                 let aiContent = '';
 
@@ -287,7 +347,7 @@
 
                     const chunk = decoder.decode(value, { stream: true });
                     const lines = chunk.split('\n');
-                    
+
                     for (const line of lines) {
                         if (!line.trim()) continue;
                         try {
@@ -304,31 +364,44 @@
                 chatHistory.push({ role: 'assistant', content: aiContent });
 
             } catch (error) {
-                console.error('Error:', error);
-                addMessage('assistant', 'Sorry, something went wrong. Make sure Ollama is running and Llama3 is installed.');
+                if (error.name === 'AbortError') {
+                    console.log('Fetch aborted');
+                    // Find the last assistant message and add it to history even if partial
+                    const lastBotMessage = chatContainer.lastElementChild?.querySelector('.assistant-avatar');
+                    if (lastBotMessage) {
+                        const partialContent = lastBotMessage.parentElement.querySelector('.content').innerText;
+                        chatHistory.push({ role: 'assistant', content: partialContent + " [Stopped]" });
+                    }
+                } else {
+                    console.error('Error:', error);
+                    addMessage('assistant', 'Sorry, something went wrong. Make sure Ollama is running and Llama3 is installed.');
+                }
+            } finally {
+                toggleGenerating(false);
+                currentAbortController = null;
             }
         }
 
         function addMessage(role, content) {
             const wrapper = document.createElement('div');
             wrapper.className = 'message-wrapper';
-            
+
             const message = document.createElement('div');
             message.className = 'message';
-            
+
             const avatar = document.createElement('div');
             avatar.className = `avatar ${role}-avatar`;
             avatar.innerText = role === 'user' ? 'U' : 'AI';
-            
+
             const contentDiv = document.createElement('div');
             contentDiv.className = 'content';
             contentDiv.innerText = content;
-            
+
             message.appendChild(avatar);
             message.appendChild(contentDiv);
             wrapper.appendChild(message);
             chatContainer.appendChild(wrapper);
-            
+
             chatContainer.scrollTop = chatContainer.scrollHeight;
             return message;
         }
@@ -347,4 +420,5 @@
         };
     </script>
 </body>
+
 </html>

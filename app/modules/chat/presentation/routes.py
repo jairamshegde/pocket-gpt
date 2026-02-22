@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import List, Optional
@@ -16,15 +16,17 @@ class ChatRequest(BaseModel):
     model: Optional[str] = "gemma3:270m-it-fp16"
 
 @router.post("/chat")
-async def chat(request: ChatRequest):
+async def chat(request: ChatRequest, raw_request: Request):
     try:
-        def stream_response():
+        async def stream_response():
             response = ollama.chat(
                 model=request.model,
                 messages=[m.model_dump() for m in request.messages],
                 stream=True,
             )
             for chunk in response:
+                if await raw_request.is_disconnected():
+                    break
                 yield json.dumps({"content": chunk['message']['content']}) + "\n"
 
         return StreamingResponse(stream_response(), media_type="application/x-ndjson")
