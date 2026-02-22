@@ -1,3 +1,5 @@
 python == 3.12.12
 fastapi == 0.116.0
 ollama == 0.6.1
+sqlalchemy[asyncio] == 2.0.36
+asyncpg == 0.30.0

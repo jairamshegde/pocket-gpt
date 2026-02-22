@@ -1,0 +1,53 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
+
+from app.modules.chat.Infrastructure.db_models import ChatSessionORM, ChatMessageORM
+from app.modules.chat.domain.models import ChatSession, ChatMessage
+
+
+def _to_session(orm: ChatSessionORM) -> ChatSession:
+    return ChatSession(id=orm.id, user_id=orm.user_id, title=orm.title, created_at=orm.created_at)
+
+
+def _to_message(orm: ChatMessageORM) -> ChatMessage:
+    return ChatMessage(id=orm.id, session_id=orm.session_id, role=orm.role, content=orm.content, created_at=orm.created_at)
+
+
+class ChatRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def create_session(self, session_id: str, user_id: str) -> ChatSession:
+        orm = ChatSessionORM(id=session_id, user_id=user_id, title="New Chat")
+        self.db.add(orm)
+        await self.db.commit()
+        await self.db.refresh(orm)
+        return _to_session(orm)
+
+    async def get_session(self, session_id: str) -> ChatSession | None:
+        result = await self.db.execute(
+            select(ChatSessionORM).where(ChatSessionORM.id == session_id)
+        )
+        orm = result.scalar_one_or_none()
+        return _to_session(orm) if orm else None
+
+    async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
+        orm = ChatMessageORM(session_id=session_id, role=role, content=content)
+        self.db.add(orm)
+        await self.db.commit()
+        await self.db.refresh(orm)
+        return _to_message(orm)
+
+    async def get_messages(self, session_id: str) -> list[ChatMessage]:
+        result = await self.db.execute(
+            select(ChatMessageORM)
+            .where(ChatMessageORM.session_id == session_id)
+            .order_by(ChatMessageORM.created_at)
+        )
+        return [_to_message(o) for o in result.scalars().all()]
+
+    async def update_session_title(self, session_id: str, title: str) -> None:
+        await self.db.execute(
+            update(ChatSessionORM).where(ChatSessionORM.id == session_id).values(title=title)
+        )
+        await self.db.commit()

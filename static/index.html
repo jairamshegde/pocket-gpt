@@ -268,22 +268,29 @@
         const chatContainer = document.getElementById('chat-container');
         const userInput = document.getElementById('user-input');
         const sendBtn = document.getElementById('send-btn');
+        const newChatBtn = document.querySelector('.new-chat-btn');
 
-        let chatHistory = [];
+        let sessionId = null;
         let currentAbortController = null;
         let isGenerating = false;
 
-        // Auto-resize textarea
         userInput.addEventListener('input', () => {
             userInput.style.height = 'auto';
             userInput.style.height = userInput.scrollHeight + 'px';
         });
 
+        async function initSession() {
+            const res = await fetch('/api/sessions', { method: 'POST' });
+            const data = await res.json();
+            sessionId = data.id;
+            chatContainer.innerHTML = '';
+            addMessage('assistant', 'Hello! How can I help you today?');
+        }
+
         function toggleGenerating(state) {
             isGenerating = state;
             const sendIcon = document.querySelector('.send-icon');
             const stopIcon = document.querySelector('.stop-icon');
-
             if (isGenerating) {
                 sendBtn.classList.add('stop-btn');
                 sendIcon.style.display = 'none';
@@ -312,24 +319,17 @@
             const content = userInput.value.trim();
             if (!content) return;
 
-            // Clear input
             userInput.value = '';
             userInput.style.height = 'auto';
-
-            // Add user message to UI
             addMessage('user', content);
-
-            // Prepare messages for API
-            chatHistory.push({ role: 'user', content });
-
             toggleGenerating(true);
             currentAbortController = new AbortController();
 
             try {
-                const response = await fetch('/api/chat', {
+                const response = await fetch(`/api/sessions/${sessionId}/chat`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messages: chatHistory }),
+                    body: JSON.stringify({ content }),
                     signal: currentAbortController.signal
                 });
 
@@ -337,44 +337,29 @@
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
-
                 let aiMessageElement = addMessage('assistant', '');
                 let aiContent = '';
 
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
-
                     const chunk = decoder.decode(value, { stream: true });
-                    const lines = chunk.split('\n');
-
-                    for (const line of lines) {
+                    for (const line of chunk.split('\n')) {
                         if (!line.trim()) continue;
                         try {
                             const data = JSON.parse(line);
                             aiContent += data.content;
                             aiMessageElement.querySelector('.content').innerText = aiContent;
                             chatContainer.scrollTop = chatContainer.scrollHeight;
-                        } catch (e) {
-                            console.error('Error parsing chunk', e);
-                        }
+                        } catch (e) { console.error('Error parsing chunk', e); }
                     }
                 }
-
-                chatHistory.push({ role: 'assistant', content: aiContent });
-
             } catch (error) {
                 if (error.name === 'AbortError') {
                     console.log('Fetch aborted');
-                    // Find the last assistant message and add it to history even if partial
-                    const lastBotMessage = chatContainer.lastElementChild?.querySelector('.assistant-avatar');
-                    if (lastBotMessage) {
-                        const partialContent = lastBotMessage.parentElement.querySelector('.content').innerText;
-                        chatHistory.push({ role: 'assistant', content: partialContent + " [Stopped]" });
-                    }
                 } else {
                     console.error('Error:', error);
-                    addMessage('assistant', 'Sorry, something went wrong. Make sure Ollama is running and Llama3 is installed.');
+                    addMessage('assistant', 'Sorry, something went wrong.');
                 }
             } finally {
                 toggleGenerating(false);
@@ -385,23 +370,18 @@
         function addMessage(role, content) {
             const wrapper = document.createElement('div');
             wrapper.className = 'message-wrapper';
-
             const message = document.createElement('div');
             message.className = 'message';
-
             const avatar = document.createElement('div');
             avatar.className = `avatar ${role}-avatar`;
             avatar.innerText = role === 'user' ? 'U' : 'AI';
-
             const contentDiv = document.createElement('div');
             contentDiv.className = 'content';
             contentDiv.innerText = content;
-
             message.appendChild(avatar);
             message.appendChild(contentDiv);
             wrapper.appendChild(message);
             chatContainer.appendChild(wrapper);
-
             chatContainer.scrollTop = chatContainer.scrollHeight;
             return message;
         }
@@ -413,11 +393,8 @@
                 sendMessage();
             }
         });
-
-        // Initialize with a welcome message
-        window.onload = () => {
-            addMessage('assistant', 'Hello! How can I help you today?');
-        };
+        newChatBtn.addEventListener('click', initSession);
+        window.onload = initSession;
     </script>
 </body>
 
