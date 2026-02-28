@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete as sql_delete
 
-from app.modules.chat.Infrastructure.db_models import ChatSessionORM, ChatMessageORM
+from app.modules.chat.infrastructure.db_models import ChatSessionORM, ChatMessageORM
 from app.modules.chat.domain.models import ChatSession, ChatMessage
 
 
@@ -51,3 +51,16 @@ class ChatRepository:
             update(ChatSessionORM).where(ChatSessionORM.id == session_id).values(title=title)
         )
         await self.db.commit()
+
+    async def delete_session(self, session_id: str) -> None:
+        await self.db.execute(sql_delete(ChatMessageORM).where(ChatMessageORM.session_id == session_id))
+        await self.db.execute(sql_delete(ChatSessionORM).where(ChatSessionORM.id == session_id))
+        await self.db.commit()
+
+    async def get_all_sessions(self, user_id: str) -> list[ChatSession]:
+        result = await self.db.execute(
+            select(ChatSessionORM)
+            .where(ChatSessionORM.user_id == user_id)
+            .order_by(ChatSessionORM.created_at.desc())
+        )
+        return [_to_session(o) for o in result.scalars().all()]

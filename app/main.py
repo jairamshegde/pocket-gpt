@@ -4,7 +4,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.modules.chat.presentation.routes import router as chat_router
-from app.modules.chat.Infrastructure.database import init_db
+from app.modules.settings.routes import router as settings_router
+from app.modules.chat.infrastructure.database import init_db
 
 
 @asynccontextmanager
@@ -16,10 +17,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Micro ChatGPT", lifespan=lifespan)
 
 app.include_router(chat_router, prefix="/api")
+app.include_router(settings_router, prefix="/api")
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/")
-def read_index():
+@app.get("/settings")
+@app.get("/session/{session_id}")
+def read_index(session_id: str = None):
     return FileResponse("static/index.html")

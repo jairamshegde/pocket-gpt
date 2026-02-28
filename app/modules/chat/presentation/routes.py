@@ -2,29 +2,79 @@ from fastapi import APIRouter, Depends, Request, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.chat.Infrastructure.database import get_db
-from app.modules.chat.Infrastructure.repository import ChatRepository
-from app.modules.chat.Infrastructure import llm_service
-from app.modules.chat.Infrastructure.tasks import update_session_title_task
-from app.modules.chat.Application.chat_service import ChatService
+from app.modules.chat.infrastructure.database import get_db, AsyncSessionLocal
+from app.modules.chat.infrastructure.repository import ChatRepository
+from app.modules.chat.infrastructure.llm_service import OllamaLLMService
+from app.modules.chat.application.chat_service import ChatService
+from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.presentation.schemas import (
     SessionResponse,
     ChatRequest,
     MessageSchema,
     MessageListResponse,
+    UserProfile,
+    RenameSessionRequest,
 )
+from app.core.config import settings
 
 router = APIRouter()
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
-    return ChatService(ChatRepository(db), llm_service)
+    return ChatService(ChatRepository(db), OllamaLLMService())
+
+
+async def _title_background(session_id: str, messages: list[dict], model: str) -> None:
+    async with AsyncSessionLocal() as db:
+        svc = ChatService(ChatRepository(db), OllamaLLMService())
+        await svc.update_session_title(session_id, messages, model)
+
+
+@router.get("/profile", response_model=UserProfile)
+async def get_profile():
+    return UserProfile(name=settings.default_user_name, email=settings.default_user_email)
+
+
+@router.get("/sessions", response_model=list[SessionResponse])
+async def list_sessions(service: ChatService = Depends(get_chat_service)):
+    sessions = await service.get_all_sessions()
+    return [SessionResponse(id=s.id, title=s.title) for s in sessions]
 
 
 @router.post("/sessions", response_model=SessionResponse)
 async def create_session(service: ChatService = Depends(get_chat_service)):
     session = await service.create_session()
     return SessionResponse(id=session.id, title=session.title)
+
+
+@router.get("/sessions/{session_id}", response_model=SessionResponse)
+async def get_session_route(session_id: str, service: ChatService = Depends(get_chat_service)):
+    try:
+        session = await service.get_session(session_id)
+        return SessionResponse(id=session.id, title=session.title)
+    except ChatSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.patch("/sessions/{session_id}", response_model=SessionResponse)
+async def rename_session_route(
+    session_id: str,
+    request: RenameSessionRequest,
+    service: ChatService = Depends(get_chat_service),
+):
+    try:
+        await service.rename_session(session_id, request.title)
+        return SessionResponse(id=session_id, title=request.title)
+    except ChatSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session_route(session_id: str, service: ChatService = Depends(get_chat_service)):
+    try:
+        await service.delete_session(session_id)
+    except ChatSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.post("/sessions/{session_id}/chat")
@@ -35,9 +85,10 @@ async def chat(
     background_tasks: BackgroundTasks,
     service: ChatService = Depends(get_chat_service),
 ):
-    session = await service.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
+    try:
+        await service.get_session(session_id)
+    except ChatSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
     result = {}
 
@@ -47,17 +98,12 @@ async def chat(
                 break
             yield chunk
         if result.get("is_first_exchange") and result.get("messages"):
-            background_tasks.add_task(update_session_title_task, session_id, result["messages"], request.model)
+            background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
 
 
 @router.get("/sessions/{session_id}/messages", response_model=MessageListResponse)
-async def get_messages(
-    session_id: str,
-    service: ChatService = Depends(get_chat_service),
-):
+async def get_messages(session_id: str, service: ChatService = Depends(get_chat_service)):
     messages = await service.get_messages(session_id)
-    return MessageListResponse(
-        messages=[MessageSchema(role=m.role, content=m.content) for m in messages]
-    )
+    return MessageListResponse(messages=[MessageSchema(role=m.role, content=m.content) for m in messages])

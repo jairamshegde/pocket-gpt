@@ -1,0 +1,34 @@
+{
+  "user": {
+    "name": "Your Name",
+    "email": "you@example.com"
+  },
+  "system": {
+    "system_prompt": "You are a helpful assistant.",
+    "ollama": {
+      "base_url": "http://localhost:11434",
+      "default_model": "gemma3:1b-it-fp16",
+      "timeout": 120
+    },
+    "openai": {
+      "enabled": false,
+      "api_key": "sk-...",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o"
+    },
+    "anthropic": {
+      "enabled": false,
+      "api_key": "sk-ant-...",
+      "model": "claude-opus-4-6"
+    },
+    "custom_providers": [
+      {
+        "name": "My Provider",
+        "enabled": false,
+        "base_url": "https://api.example.com/v1",
+        "api_key": "...",
+        "model": "model-name"
+      }
+    ]
+  }
+}

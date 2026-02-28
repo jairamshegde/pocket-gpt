@@ -14,7 +14,6 @@
             --color-sidebar: #FAFAFA;
             --color-primary: #E35336;
             --color-secondary: #F4A460;
-            --color-accent: #E35336;
             --color-border: #E5E5E5;
             --sidebar-width: 260px;
             --transition-speed: 0.2s;
@@ -36,7 +35,13 @@
             overflow: hidden;
         }
 
-        /* Sidebar */
+        /* ── Chat view ──────────────────────────────────────── */
+        #chat-view {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
         aside {
             width: var(--sidebar-width);
             background-color: var(--color-sidebar);
@@ -44,261 +49,836 @@
             display: flex;
             flex-direction: column;
             padding: 1.5rem;
-            transition: all var(--transition-speed) ease;
+            flex-shrink: 0;
+        }
+
+        .app-name {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--color-primary);
+            letter-spacing: 0.02em;
+            margin-bottom: 1rem;
+            flex-shrink: 0;
         }
 
         .new-chat-btn {
             background: white;
             border: 1px solid var(--color-border);
-            padding: 0.75rem;
-            border-radius: 8px;
+            padding: 0.45rem 0.75rem;
+            border-radius: 6px;
             cursor: pointer;
+            font-size: 0.82rem;
             font-weight: 500;
             display: flex;
             align-items: center;
-            gap: 0.5rem;
+            gap: 0.4rem;
             transition: transform 0.1s ease;
-            margin-bottom: 2rem;
+            margin-bottom: 0.75rem;
+            flex-shrink: 0;
+            color: var(--color-text);
         }
 
-        .new-chat-btn:hover {
-            background-color: #f0f0f0;
+        .new-chat-btn:hover { background-color: #f0f0f0; }
+        .new-chat-btn:active { transform: scale(0.98); }
+
+        .sidebar-divider {
+            border: none;
+            border-top: 1px solid var(--color-border);
+            margin-bottom: 0.75rem;
+            flex-shrink: 0;
         }
 
-        .new-chat-btn:active {
-            transform: scale(0.98);
-        }
-
-        /* Main Chat Area */
-        main {
+        #sessions-list {
             flex: 1;
+            overflow-y: auto;
+            margin-bottom: 0.5rem;
+        }
+
+        .session-item {
+            padding: 0.6rem 0.75rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            color: var(--color-text);
+            transition: background var(--transition-speed);
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+            overflow: hidden;
+        }
+
+        .session-title {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .session-menu-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 3px;
+            color: #bbb;
+            font-size: 0.95rem;
+            letter-spacing: 1px;
+            line-height: 1;
+            flex-shrink: 0;
+            display: none;
+        }
+
+        .session-item:hover { background: #f0f0f0; }
+        .session-item:hover .session-menu-btn { display: block; }
+
+        .session-item.active {
+            background: #ffe8e3;
+            color: var(--color-primary);
+            font-weight: 500;
+        }
+
+        .session-item.active .session-menu-btn { display: block; color: #c97c68; }
+        .session-menu-btn:hover { color: var(--color-text); background: rgba(0,0,0,0.07); }
+
+        /* Session dropdown (fixed via JS) */
+        .session-dropdown {
+            background: white;
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            min-width: 130px;
+            overflow: hidden;
+            z-index: 1000;
+        }
+
+        .session-dropdown-item { padding: 0.6rem 1rem; cursor: pointer; font-size: 0.88rem; color: var(--color-text); }
+        .session-dropdown-item:hover { background: #f5f5f5; }
+        .session-dropdown-item.danger { color: #e53535; }
+        .session-dropdown-item.danger:hover { background: rgba(229,53,53,0.06); }
+
+        /* User profile */
+        .user-profile {
+            border-top: 1px solid var(--color-border);
+            padding-top: 1rem;
             position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-shrink: 0;
+        }
+
+        .profile-avatar {
+            width: 32px; height: 32px; border-radius: 6px;
+            background: var(--color-primary); color: white;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.72rem; font-weight: 600; flex-shrink: 0;
+        }
+
+        .profile-info { flex: 1; min-width: 0; }
+
+        .profile-name {
+            font-size: 0.85rem; font-weight: 500;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .profile-email {
+            font-size: 0.72rem; color: #999;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .profile-menu-btn {
+            background: none; border: none; cursor: pointer;
+            padding: 4px 6px; border-radius: 4px;
+            font-size: 1rem; color: #888; flex-shrink: 0; letter-spacing: 1px;
+        }
+
+        .profile-menu-btn:hover { background: #eee; color: var(--color-text); }
+
+        .profile-dropdown {
+            position: absolute; bottom: calc(100% + 6px); left: 0; right: 0;
+            background: white; border: 1px solid var(--color-border);
+            border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+            display: none; overflow: hidden;
+        }
+
+        .profile-dropdown.open { display: block; }
+
+        .dropdown-item { padding: 0.65rem 1rem; cursor: pointer; font-size: 0.88rem; }
+        .dropdown-item:hover { background: #f5f5f5; }
+
+        /* Chat main area */
+        main {
+            flex: 1; display: flex; flex-direction: column; position: relative;
         }
 
         #chat-container {
-            flex: 1;
-            overflow-y: auto;
-            padding: 2rem 0;
-            display: flex;
-            flex-direction: column;
-            gap: 2rem;
-            scroll-behavior: smooth;
+            flex: 1; overflow-y: auto; padding: 2rem 0;
+            display: flex; flex-direction: column; gap: 2rem; scroll-behavior: smooth;
         }
 
-        .message-wrapper {
-            width: 100%;
-            display: flex;
-            justify-content: center;
-            padding: 0 1rem;
-        }
+        .message-wrapper { width: 100%; display: flex; justify-content: center; padding: 0 1rem; }
 
         .message {
-            max-width: 800px;
-            width: 100%;
-            display: flex;
-            gap: 1.5rem;
-            line-height: 1.6;
-            animation: fadeIn 0.3s ease-out;
+            max-width: 800px; width: 100%; display: flex;
+            gap: 1.5rem; line-height: 1.6; animation: fadeIn 0.3s ease-out;
         }
 
         @keyframes fadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(10px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
         }
 
         .avatar {
-            width: 32px;
-            height: 32px;
-            border-radius: 4px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            font-size: 0.8rem;
-            font-weight: 600;
+            width: 32px; height: 32px; border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; font-size: 0.8rem; font-weight: 600;
         }
 
-        .user-avatar {
-            background-color: var(--color-secondary);
-            color: white;
-        }
+        .user-avatar { background-color: var(--color-secondary); color: white; }
+        .ai-avatar   { background-color: var(--color-primary);   color: white; }
+        .content { padding-top: 4px; word-break: break-word; }
 
-        .ai-avatar {
-            background-color: var(--color-primary);
-            color: white;
-        }
-
-        .content {
-            padding-top: 4px;
-            word-break: break-word;
-        }
-
-        /* Input Area */
         .input-container {
-            width: 100%;
-            display: flex;
-            justify-content: center;
+            width: 100%; display: flex; justify-content: center;
             padding: 2rem 1rem;
             background: linear-gradient(transparent, var(--color-background) 20%);
         }
 
         .input-wrapper {
-            max-width: 800px;
-            width: 100%;
-            position: relative;
-            background: white;
-            border: 1px solid var(--color-border);
-            border-radius: 12px;
-            padding: 0.75rem 1rem;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-            transition: border-color 0.2s ease;
+            max-width: 800px; width: 100%; position: relative;
+            background: white; border: 1px solid var(--color-border);
+            border-radius: 12px; padding: 0.75rem 1rem;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05); transition: border-color 0.2s ease;
         }
 
-        .input-wrapper:focus-within {
-            border-color: var(--color-primary);
-        }
+        .input-wrapper:focus-within { border-color: var(--color-primary); }
 
         textarea {
-            width: 100%;
-            border: none;
-            outline: none;
-            resize: none;
-            font-size: 1rem;
-            color: var(--color-text);
-            padding-right: 3rem;
-            max-height: 200px;
+            width: 100%; border: none; outline: none; resize: none;
+            font-size: 1rem; color: var(--color-text); padding-right: 3rem; max-height: 200px;
         }
 
         .send-btn {
-            position: absolute;
-            right: 12px;
-            bottom: 12px;
-            background: var(--color-primary);
-            color: white;
-            border: none;
-            width: 32px;
-            height: 32px;
-            border-radius: 6px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            position: absolute; right: 12px; bottom: 12px;
+            background: var(--color-primary); color: white; border: none;
+            width: 32px; height: 32px; border-radius: 6px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
             transition: opacity 0.2s ease, transform 0.1s ease;
         }
 
-        .send-btn:hover {
-            opacity: 0.9;
+        .send-btn:hover  { opacity: 0.9; }
+        .send-btn:active { transform: scale(0.9); }
+        .send-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+        .stop-btn       { background-color: #2b2b2b; }
+        .stop-btn:hover { background-color: #000; }
+
+        .content pre { background: #f4f4f4; padding: 1rem; border-radius: 6px; margin: 1rem 0; overflow-x: auto; }
+        .content code { font-family: monospace; background: #f4f4f4; padding: 0.2rem 0.4rem; border-radius: 4px; }
+
+        /* ── Modals ─────────────────────────────────────────── */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+            display: flex; align-items: center; justify-content: center; z-index: 2000;
         }
 
-        .send-btn:active {
-            transform: scale(0.9);
+        .modal-box {
+            background: white; border-radius: 10px; padding: 1.5rem; width: 340px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+            display: flex; flex-direction: column; gap: 1rem;
         }
 
-        .send-btn:disabled {
-            background-color: #ccc;
-            cursor: not-allowed;
+        .modal-title { font-size: 1rem; font-weight: 600; color: var(--color-text); }
+        .modal-body  { font-size: 0.88rem; color: #666; line-height: 1.5; }
+
+        .modal-input {
+            width: 100%; border: 1px solid var(--color-border);
+            border-radius: 6px; padding: 0.5rem 0.75rem;
+            font-size: 0.9rem; font-family: inherit; outline: none; color: var(--color-text);
         }
 
-        .stop-btn {
-            background-color: #2b2b2b;
+        .modal-input:focus { border-color: var(--color-primary); }
+
+        .modal-footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+        .modal-btn {
+            padding: 0.45rem 1rem; border-radius: 6px; border: none; cursor: pointer;
+            font-size: 0.88rem; font-family: inherit; font-weight: 500;
         }
 
-        .stop-btn:hover {
-            background-color: #000;
+        .modal-btn-cancel  { background: #f0f0f0; color: var(--color-text); }
+        .modal-btn-cancel:hover  { background: #e5e5e5; }
+        .modal-btn-primary { background: var(--color-primary); color: white; }
+        .modal-btn-primary:hover { opacity: 0.9; }
+        .modal-btn-danger  { background: #e53535; color: white; }
+        .modal-btn-danger:hover  { opacity: 0.9; }
+
+        /* ── Settings page ──────────────────────────────────── */
+        #settings-view {
+            display: none;
+            width: 100%;
+            height: 100%;
+            overflow-y: auto;
+            background: var(--color-background);
+            justify-content: center;
+            padding: 2.5rem 2rem;
         }
 
-        /* Markdown-ish styling */
-        .content pre {
-            background: #f4f4f4;
-            padding: 1rem;
-            border-radius: 6px;
-            margin: 1rem 0;
-            overflow-x: auto;
+        .settings-page {
+            width: 100%;
+            max-width: 640px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
         }
 
-        .content code {
-            font-family: monospace;
-            background: #f4f4f4;
-            padding: 0.2rem 0.4rem;
-            border-radius: 4px;
+        .settings-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .settings-back-btn {
+            background: none; border: none; cursor: pointer;
+            font-size: 0.88rem; color: #888;
+            padding: 4px 8px; border-radius: 4px;
+            display: flex; align-items: center; gap: 0.3rem;
+            font-family: inherit;
+        }
+
+        .settings-back-btn:hover { background: #f0f0f0; color: var(--color-text); }
+
+        .settings-page-title { font-size: 1.1rem; font-weight: 600; }
+
+        .settings-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .settings-tab {
+            background: none; border: none;
+            border-bottom: 2px solid transparent;
+            cursor: pointer; padding: 0.6rem 1rem;
+            font-size: 0.88rem; color: #888;
+            margin-bottom: -1px; font-family: inherit;
+        }
+
+        .settings-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: 500; }
+        .settings-tab:hover:not(.active) { color: var(--color-text); }
+
+        .tab-panel { display: flex; flex-direction: column; gap: 1rem; padding-top: 0.5rem; }
+
+        .settings-card {
+            background: white; border: 1px solid var(--color-border);
+            border-radius: 10px; padding: 1.25rem;
+            display: flex; flex-direction: column; gap: 1rem;
+        }
+
+        .settings-card-header {
+            display: flex; align-items: center; justify-content: space-between;
+        }
+
+        .settings-card-title { font-size: 0.92rem; font-weight: 600; color: var(--color-text); }
+
+        .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+
+        .form-group label { font-size: 0.78rem; color: #888; font-weight: 500; }
+
+        .form-group input,
+        .form-group textarea {
+            border: 1px solid var(--color-border); border-radius: 6px;
+            padding: 0.45rem 0.75rem; font-size: 0.88rem;
+            font-family: inherit; color: var(--color-text);
+            outline: none; background: white; resize: none;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus { border-color: var(--color-primary); }
+
+        .input-with-action { display: flex; gap: 0.5rem; }
+        .input-with-action input { flex: 1; }
+
+        .show-hide-btn {
+            background: none; border: 1px solid var(--color-border);
+            border-radius: 6px; cursor: pointer;
+            padding: 0.45rem 0.65rem; font-size: 0.78rem;
+            color: #888; font-family: inherit; white-space: nowrap;
+        }
+
+        .show-hide-btn:hover { background: #f0f0f0; color: var(--color-text); }
+
+        .settings-save-btn {
+            align-self: flex-end; background: var(--color-primary); color: white;
+            border: none; border-radius: 6px; padding: 0.45rem 1rem;
+            font-size: 0.88rem; font-family: inherit; font-weight: 500; cursor: pointer;
+        }
+
+        .settings-save-btn:hover { opacity: 0.9; }
+
+        .add-provider-btn {
+            background: none; border: 1px dashed var(--color-border);
+            border-radius: 10px; padding: 0.75rem; width: 100%;
+            cursor: pointer; font-size: 0.88rem; color: #888;
+            font-family: inherit; transition: all 0.15s;
+        }
+
+        .add-provider-btn:hover { border-color: var(--color-primary); color: var(--color-primary); background: #fff8f7; }
+
+        .provider-name-input {
+            border: none; outline: none; font-size: 0.92rem; font-weight: 600;
+            font-family: inherit; color: var(--color-text); background: transparent; flex: 1;
+        }
+
+        .provider-name-input::placeholder { color: #bbb; }
+
+        .remove-provider-btn {
+            background: none; border: none; cursor: pointer;
+            font-size: 0.78rem; color: #e53535;
+            padding: 2px 6px; border-radius: 4px; font-family: inherit;
+        }
+
+        .remove-provider-btn:hover { background: rgba(229,53,53,0.08); }
+
+        /* Toggle switch */
+        .toggle { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+
+        .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+        .toggle-slider {
+            width: 34px; height: 20px; background: #ddd;
+            border-radius: 20px; position: relative; transition: background 0.2s;
+        }
+
+        .toggle-slider::after {
+            content: ''; position: absolute; width: 14px; height: 14px;
+            border-radius: 50%; background: white; top: 3px; left: 3px;
+            transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        .toggle input:checked + .toggle-slider { background: var(--color-primary); }
+        .toggle input:checked + .toggle-slider::after { transform: translateX(14px); }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 2rem; right: 2rem;
+            background: #2b2b2b; color: white;
+            padding: 0.6rem 1.2rem; border-radius: 6px;
+            font-size: 0.88rem; z-index: 3000; animation: fadeIn 0.2s ease;
         }
     </style>
 </head>
 
 <body>
-    <aside>
-        <button class="new-chat-btn">
-            <span>+</span> New Chat
-        </button>
-    </aside>
+    <!-- ── Chat view ───────────────────────────────────────── -->
+    <div id="chat-view">
+        <aside>
+            <div class="app-name">Micro GPT</div>
 
-    <main>
-        <div id="chat-container">
-            <!-- Messages will appear here -->
-        </div>
+            <button class="new-chat-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                </svg>
+                New Chat
+            </button>
 
-        <div class="input-container">
-            <div class="input-wrapper">
-                <textarea id="user-input" placeholder="Message Micro ChatGPT..." rows="1"></textarea>
-                <button id="send-btn" class="send-btn">
-                    <svg class="send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="22" y1="2" x2="11" y2="13"></line>
-                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            <hr class="sidebar-divider">
+
+            <div id="sessions-list"></div>
+
+            <div class="user-profile">
+                <div class="profile-avatar"></div>
+                <div class="profile-info">
+                    <div class="profile-name"></div>
+                    <div class="profile-email"></div>
+                </div>
+                <button class="profile-menu-btn">&#8943;</button>
+                <div class="profile-dropdown">
+                    <div class="dropdown-item" id="settings-link">Settings</div>
+                    <div class="dropdown-item">Logout</div>
+                </div>
+            </div>
+        </aside>
+
+        <main>
+            <div id="chat-container"></div>
+
+            <div class="input-container">
+                <div class="input-wrapper">
+                    <textarea id="user-input" placeholder="Message Micro ChatGPT..." rows="1"></textarea>
+                    <button id="send-btn" class="send-btn">
+                        <svg class="send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                        <svg class="stop-icon" style="display: none;" width="16" height="16" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <rect x="6" y="6" width="12" height="12"></rect>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ── Settings view ──────────────────────────────────── -->
+    <div id="settings-view">
+        <div class="settings-page">
+            <div class="settings-header">
+                <button class="settings-back-btn" onclick="navigateBack()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
                     </svg>
-                    <svg class="stop-icon" style="display: none;" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="6" y="6" width="12" height="12"></rect>
-                    </svg>
+                    Back
                 </button>
+                <div class="settings-page-title">Settings</div>
+            </div>
+
+            <div class="settings-tabs">
+                <button class="settings-tab active" onclick="switchTab('user')">User Settings</button>
+                <button class="settings-tab" onclick="switchTab('system')">System Settings</button>
+            </div>
+
+            <!-- User Settings tab -->
+            <div id="tab-user" class="tab-panel">
+                <div class="settings-card">
+                    <div class="settings-card-title">Profile</div>
+                    <div class="form-group">
+                        <label>Display Name</label>
+                        <input type="text" id="user-name" />
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="user-email" />
+                    </div>
+                    <button class="settings-save-btn" onclick="saveUserSettings()">Save</button>
+                </div>
+            </div>
+
+            <!-- System Settings tab -->
+            <div id="tab-system" class="tab-panel" style="display:none">
+
+                <!-- System Prompt -->
+                <div class="settings-card">
+                    <div class="settings-card-title">System Prompt</div>
+                    <div class="form-group">
+                        <label>Applied to every conversation</label>
+                        <textarea id="system-prompt" rows="4"></textarea>
+                    </div>
+                    <button class="settings-save-btn" onclick="saveSection({ system: { system_prompt: document.getElementById('system-prompt').value } })">Save</button>
+                </div>
+
+                <!-- Ollama -->
+                <div class="settings-card">
+                    <div class="settings-card-title">Ollama</div>
+                    <div class="form-group">
+                        <label>Base URL</label>
+                        <input type="text" id="ollama-base-url" />
+                    </div>
+                    <div class="form-group">
+                        <label>Default Model</label>
+                        <input type="text" id="ollama-model" />
+                    </div>
+                    <div class="form-group">
+                        <label>Timeout (seconds)</label>
+                        <input type="number" id="ollama-timeout" min="10" max="600" />
+                    </div>
+                    <button class="settings-save-btn" onclick="saveOllama()">Save</button>
+                </div>
+
+                <!-- OpenAI -->
+                <div class="settings-card">
+                    <div class="settings-card-header">
+                        <div class="settings-card-title">OpenAI</div>
+                        <label class="toggle">
+                            <input type="checkbox" id="openai-enabled" />
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>API Key</label>
+                        <div class="input-with-action">
+                            <input type="password" id="openai-key" />
+                            <button class="show-hide-btn" onclick="toggleVisibility('openai-key', this)">Show</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Base URL</label>
+                        <input type="text" id="openai-base-url" />
+                    </div>
+                    <div class="form-group">
+                        <label>Default Model</label>
+                        <input type="text" id="openai-model" />
+                    </div>
+                    <button class="settings-save-btn" onclick="saveOpenAI()">Save</button>
+                </div>
+
+                <!-- Anthropic -->
+                <div class="settings-card">
+                    <div class="settings-card-header">
+                        <div class="settings-card-title">Anthropic</div>
+                        <label class="toggle">
+                            <input type="checkbox" id="anthropic-enabled" />
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>API Key</label>
+                        <div class="input-with-action">
+                            <input type="password" id="anthropic-key" />
+                            <button class="show-hide-btn" onclick="toggleVisibility('anthropic-key', this)">Show</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Default Model</label>
+                        <input type="text" id="anthropic-model" />
+                    </div>
+                    <button class="settings-save-btn" onclick="saveAnthropic()">Save</button>
+                </div>
+
+                <!-- Custom Providers -->
+                <div id="custom-providers-container"></div>
+                <button class="add-provider-btn" onclick="addCustomProvider()">+ Add Provider</button>
             </div>
         </div>
-    </main>
+    </div>
+
+    <!-- ── Session 3-dot modals ───────────────────────────── -->
+    <div id="rename-modal" class="modal-overlay" style="display:none">
+        <div class="modal-box">
+            <div class="modal-title">Rename Chat</div>
+            <input id="rename-input" class="modal-input" type="text" />
+            <div class="modal-footer">
+                <button id="rename-cancel-btn" class="modal-btn modal-btn-cancel">Cancel</button>
+                <button id="rename-save-btn" class="modal-btn modal-btn-primary">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="delete-modal" class="modal-overlay" style="display:none">
+        <div class="modal-box">
+            <div class="modal-title">Delete Chat</div>
+            <div class="modal-body">This chat will be permanently deleted. This cannot be undone.</div>
+            <div class="modal-footer">
+                <button id="delete-cancel-btn" class="modal-btn modal-btn-cancel">Cancel</button>
+                <button id="delete-confirm-btn" class="modal-btn modal-btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
 
     <script>
-        const chatContainer = document.getElementById('chat-container');
-        const userInput = document.getElementById('user-input');
-        const sendBtn = document.getElementById('send-btn');
-        const newChatBtn = document.querySelector('.new-chat-btn');
+        // ── DOM refs ───────────────────────────────────────────
+        const chatContainer  = document.getElementById('chat-container');
+        const userInput      = document.getElementById('user-input');
+        const sendBtn        = document.getElementById('send-btn');
+        const newChatBtn     = document.querySelector('.new-chat-btn');
+        const sessionsList   = document.getElementById('sessions-list');
+        const profileMenuBtn = document.querySelector('.profile-menu-btn');
+        const profileDropdown = document.querySelector('.profile-dropdown');
 
-        let sessionId = null;
+        let sessionId           = null;
         let currentAbortController = null;
-        let isGenerating = false;
+        let isGenerating        = false;
+        let sessionMessageCount = 0;
+        let activeSessionMenu   = null;
+        let customProviders     = [];
 
+        // ── Textarea auto-resize ───────────────────────────────
         userInput.addEventListener('input', () => {
             userInput.style.height = 'auto';
             userInput.style.height = userInput.scrollHeight + 'px';
         });
 
-        async function initSession() {
-            const res = await fetch('/api/sessions', { method: 'POST' });
-            const data = await res.json();
-            sessionId = data.id;
-            chatContainer.innerHTML = '';
-            addMessage('assistant', 'Hello! How can I help you today?');
+        // ── Navigation ─────────────────────────────────────────
+        function showChatView() {
+            document.getElementById('chat-view').style.display = 'flex';
+            document.getElementById('settings-view').style.display = 'none';
         }
 
+        function showSettingsView() {
+            document.getElementById('chat-view').style.display = 'none';
+            document.getElementById('settings-view').style.display = 'flex';
+        }
+
+        function navigateToSettings() {
+            profileDropdown.classList.remove('open');
+            history.pushState(null, '', '/settings');
+            showSettingsView();
+            loadSettingsData();
+        }
+
+        function navigateBack() {
+            const url = sessionId ? '/session/' + sessionId : '/';
+            history.pushState(null, '', url);
+            showChatView();
+        }
+
+        // ── Session tab switching ──────────────────────────────
+        function switchTab(name) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.style.display = 'none');
+            document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('tab-' + name).style.display = 'flex';
+            document.querySelector('[onclick="switchTab(\'' + name + '\')"]').classList.add('active');
+        }
+
+        // ── Chat session management ────────────────────────────
+        async function initSession() {
+            const res  = await fetch('/api/sessions', { method: 'POST' });
+            const data = await res.json();
+            sessionId = data.id;
+            sessionMessageCount = 0;
+            history.pushState(null, '', '/session/' + sessionId);
+            chatContainer.innerHTML = '';
+            addMessage('assistant', 'Hello! How can I help you today?');
+            await loadSessions();
+        }
+
+        async function loadSession(id) {
+            const res = await fetch('/api/sessions/' + id);
+            if (!res.ok) { await initSession(); return; }
+            sessionId = id;
+            sessionMessageCount = 0;
+            const msgsRes = await fetch('/api/sessions/' + id + '/messages');
+            const data    = await msgsRes.json();
+            chatContainer.innerHTML = '';
+            if (data.messages.length === 0) {
+                addMessage('assistant', 'Hello! How can I help you today?');
+            } else {
+                data.messages.forEach(m => addMessage(m.role, m.content));
+                sessionMessageCount = data.messages.filter(m => m.role === 'user').length;
+            }
+        }
+
+        async function loadSessions() {
+            const res      = await fetch('/api/sessions');
+            const sessions = await res.json();
+            sessionsList.innerHTML = '';
+            sessions.forEach(s => {
+                const item = document.createElement('div');
+                item.className  = 'session-item' + (s.id === sessionId ? ' active' : '');
+                item.dataset.id = s.id;
+
+                const titleSpan = document.createElement('span');
+                titleSpan.className   = 'session-title';
+                titleSpan.textContent = s.title;
+
+                const menuBtn = document.createElement('button');
+                menuBtn.className   = 'session-menu-btn';
+                menuBtn.title       = 'Options';
+                menuBtn.textContent = '···';
+
+                menuBtn.addEventListener('click', (e) => { e.stopPropagation(); openSessionMenu(menuBtn, s.id, s.title); });
+                item.addEventListener('click', () => switchSession(s.id));
+
+                item.appendChild(titleSpan);
+                item.appendChild(menuBtn);
+                sessionsList.appendChild(item);
+            });
+        }
+
+        function openSessionMenu(btn, id, title) {
+            if (activeSessionMenu) { activeSessionMenu.remove(); activeSessionMenu = null; }
+            const rect = btn.getBoundingClientRect();
+            const menu = document.createElement('div');
+            menu.className   = 'session-dropdown';
+            menu.style.cssText = 'position:fixed;top:' + (rect.bottom + 4) + 'px;left:' + rect.left + 'px;';
+
+            const renameItem = document.createElement('div');
+            renameItem.className   = 'session-dropdown-item';
+            renameItem.textContent = 'Rename';
+            renameItem.onclick = () => { menu.remove(); activeSessionMenu = null; openRenameModal(id, title); };
+
+            const deleteItem = document.createElement('div');
+            deleteItem.className   = 'session-dropdown-item danger';
+            deleteItem.textContent = 'Delete';
+            deleteItem.onclick = () => { menu.remove(); activeSessionMenu = null; openDeleteModal(id); };
+
+            menu.appendChild(renameItem);
+            menu.appendChild(deleteItem);
+            document.body.appendChild(menu);
+            activeSessionMenu = menu;
+        }
+
+        function openRenameModal(id, currentTitle) {
+            const modal    = document.getElementById('rename-modal');
+            const input    = document.getElementById('rename-input');
+            const saveBtn  = document.getElementById('rename-save-btn');
+            const cancelBtn = document.getElementById('rename-cancel-btn');
+            input.value = currentTitle;
+            modal.style.display = 'flex';
+            input.focus(); input.select();
+
+            function close() { modal.style.display = 'none'; }
+            cancelBtn.onclick = close;
+            modal.onclick = (e) => { if (e.target === modal) close(); };
+            input.onkeydown = (e) => { if (e.key === 'Enter') saveBtn.click(); if (e.key === 'Escape') close(); };
+            saveBtn.onclick = async () => {
+                const newTitle = input.value.trim();
+                if (!newTitle) return;
+                close();
+                await fetch('/api/sessions/' + id, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: newTitle }),
+                });
+                await loadSessions();
+            };
+        }
+
+        function openDeleteModal(id) {
+            const modal      = document.getElementById('delete-modal');
+            const confirmBtn = document.getElementById('delete-confirm-btn');
+            const cancelBtn  = document.getElementById('delete-cancel-btn');
+            modal.style.display = 'flex';
+            function close() { modal.style.display = 'none'; }
+            cancelBtn.onclick = close;
+            modal.onclick = (e) => { if (e.target === modal) close(); };
+            confirmBtn.onclick = async () => { close(); await deleteSession(id); };
+        }
+
+        async function deleteSession(id) {
+            await fetch('/api/sessions/' + id, { method: 'DELETE' });
+            if (id === sessionId) {
+                const remaining = [...sessionsList.querySelectorAll('.session-item')].filter(el => el.dataset.id !== id);
+                if (remaining.length > 0) { await switchSession(remaining[0].dataset.id); }
+                else { await initSession(); }
+                return;
+            }
+            await loadSessions();
+        }
+
+        async function switchSession(id) {
+            if (id === sessionId) return;
+            history.pushState(null, '', '/session/' + id);
+            await loadSession(id);
+            await loadSessions();
+        }
+
+        // ── Profile ────────────────────────────────────────────
+        async function loadProfile() {
+            const res  = await fetch('/api/profile');
+            const data = await res.json();
+            document.querySelector('.profile-name').textContent  = data.name;
+            document.querySelector('.profile-email').textContent = data.email;
+            const initials = data.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+            document.querySelector('.profile-avatar').textContent = initials;
+        }
+
+        // ── Chat streaming ─────────────────────────────────────
         function toggleGenerating(state) {
             isGenerating = state;
             const sendIcon = document.querySelector('.send-icon');
             const stopIcon = document.querySelector('.stop-icon');
             if (isGenerating) {
                 sendBtn.classList.add('stop-btn');
-                sendIcon.style.display = 'none';
-                stopIcon.style.display = 'block';
+                sendIcon.style.display = 'none'; stopIcon.style.display = 'block';
             } else {
                 sendBtn.classList.remove('stop-btn');
-                sendIcon.style.display = 'block';
-                stopIcon.style.display = 'none';
+                sendIcon.style.display = 'block'; stopIcon.style.display = 'none';
             }
         }
 
@@ -311,53 +891,59 @@
         }
 
         async function sendMessage() {
-            if (isGenerating) {
-                stopStreaming();
-                return;
-            }
-
+            if (isGenerating) { stopStreaming(); return; }
             const content = userInput.value.trim();
             if (!content) return;
 
-            userInput.value = '';
-            userInput.style.height = 'auto';
+            const countBefore = sessionMessageCount;
+            sessionMessageCount++;
+            userInput.value = ''; userInput.style.height = 'auto';
             addMessage('user', content);
             toggleGenerating(true);
             currentAbortController = new AbortController();
 
             try {
-                const response = await fetch(`/api/sessions/${sessionId}/chat`, {
+                const response = await fetch('/api/sessions/' + sessionId + '/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content }),
-                    signal: currentAbortController.signal
+                    signal: currentAbortController.signal,
                 });
-
                 if (!response.ok) throw new Error('Failed to fetch');
 
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-                let aiMessageElement = addMessage('assistant', '');
-                let aiContent = '';
+                const reader    = response.body.getReader();
+                const decoder   = new TextDecoder();
+                const aiEl      = addMessage('assistant', '');
+                let aiContent   = '';
 
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
-                    const chunk = decoder.decode(value, { stream: true });
-                    for (const line of chunk.split('\n')) {
+                    for (const line of decoder.decode(value, { stream: true }).split('\n')) {
                         if (!line.trim()) continue;
                         try {
                             const data = JSON.parse(line);
                             aiContent += data.content;
-                            aiMessageElement.querySelector('.content').innerText = aiContent;
+                            aiEl.querySelector('.content').innerText = aiContent;
                             chatContainer.scrollTop = chatContainer.scrollHeight;
-                        } catch (e) { console.error('Error parsing chunk', e); }
+                        } catch (e) { console.error('chunk parse error', e); }
                     }
                 }
+
+                if (countBefore === 0) {
+                    setTimeout(async () => {
+                        const r = await fetch('/api/sessions/' + sessionId);
+                        if (!r.ok) return;
+                        const d    = await r.json();
+                        const item = sessionsList.querySelector('[data-id="' + sessionId + '"]');
+                        if (item) {
+                            const span = item.querySelector('.session-title');
+                            if (span) span.textContent = d.title;
+                        }
+                    }, 2500);
+                }
             } catch (error) {
-                if (error.name === 'AbortError') {
-                    console.log('Fetch aborted');
-                } else {
+                if (error.name !== 'AbortError') {
                     console.error('Error:', error);
                     addMessage('assistant', 'Sorry, something went wrong.');
                 }
@@ -368,33 +954,244 @@
         }
 
         function addMessage(role, content) {
-            const wrapper = document.createElement('div');
+            const wrapper    = document.createElement('div');
             wrapper.className = 'message-wrapper';
-            const message = document.createElement('div');
+            const message    = document.createElement('div');
             message.className = 'message';
-            const avatar = document.createElement('div');
-            avatar.className = `avatar ${role}-avatar`;
-            avatar.innerText = role === 'user' ? 'U' : 'AI';
-            const contentDiv = document.createElement('div');
+            const avatar     = document.createElement('div');
+            avatar.className  = 'avatar ' + role + '-avatar';
+            avatar.innerText  = role === 'user' ? 'U' : 'AI';
+            const contentDiv  = document.createElement('div');
             contentDiv.className = 'content';
             contentDiv.innerText = content;
-            message.appendChild(avatar);
-            message.appendChild(contentDiv);
-            wrapper.appendChild(message);
-            chatContainer.appendChild(wrapper);
+            message.appendChild(avatar); message.appendChild(contentDiv);
+            wrapper.appendChild(message); chatContainer.appendChild(wrapper);
             chatContainer.scrollTop = chatContainer.scrollHeight;
             return message;
         }
 
+        // ── Settings: data load ────────────────────────────────
+        async function loadSettingsData() {
+            const res  = await fetch('/api/settings');
+            const data = await res.json();
+
+            document.getElementById('user-name').value  = data.user.name;
+            document.getElementById('user-email').value = data.user.email;
+
+            document.getElementById('system-prompt').value = data.system.system_prompt;
+
+            document.getElementById('ollama-base-url').value = data.system.ollama.base_url;
+            document.getElementById('ollama-model').value    = data.system.ollama.default_model;
+            document.getElementById('ollama-timeout').value  = data.system.ollama.timeout;
+
+            document.getElementById('openai-enabled').checked = data.system.openai.enabled;
+            document.getElementById('openai-key').value       = data.system.openai.api_key;
+            document.getElementById('openai-base-url').value  = data.system.openai.base_url;
+            document.getElementById('openai-model').value     = data.system.openai.model;
+
+            document.getElementById('anthropic-enabled').checked = data.system.anthropic.enabled;
+            document.getElementById('anthropic-key').value       = data.system.anthropic.api_key;
+            document.getElementById('anthropic-model').value     = data.system.anthropic.model;
+
+            renderCustomProviders(data.system.custom_providers || []);
+        }
+
+        // ── Settings: save helpers ─────────────────────────────
+        async function saveSection(patch) {
+            await fetch('/api/settings', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(patch),
+            });
+            showToast('Saved');
+        }
+
+        async function saveUserSettings() {
+            await saveSection({
+                user: {
+                    name:  document.getElementById('user-name').value.trim(),
+                    email: document.getElementById('user-email').value.trim(),
+                },
+            });
+            await loadProfile();
+        }
+
+        async function saveOllama() {
+            await saveSection({
+                system: {
+                    ollama: {
+                        base_url:      document.getElementById('ollama-base-url').value.trim(),
+                        default_model: document.getElementById('ollama-model').value.trim(),
+                        timeout:       parseInt(document.getElementById('ollama-timeout').value) || 120,
+                    },
+                },
+            });
+        }
+
+        async function saveOpenAI() {
+            await saveSection({
+                system: {
+                    openai: {
+                        enabled:  document.getElementById('openai-enabled').checked,
+                        api_key:  document.getElementById('openai-key').value,
+                        base_url: document.getElementById('openai-base-url').value.trim(),
+                        model:    document.getElementById('openai-model').value.trim(),
+                    },
+                },
+            });
+        }
+
+        async function saveAnthropic() {
+            await saveSection({
+                system: {
+                    anthropic: {
+                        enabled: document.getElementById('anthropic-enabled').checked,
+                        api_key: document.getElementById('anthropic-key').value,
+                        model:   document.getElementById('anthropic-model').value.trim(),
+                    },
+                },
+            });
+        }
+
+        // ── Settings: API key show/hide ────────────────────────
+        function toggleVisibility(target, btn) {
+            const input = typeof target === 'string' ? document.getElementById(target) : target;
+            if (input.type === 'password') { input.type = 'text';     btn.textContent = 'Hide'; }
+            else                           { input.type = 'password'; btn.textContent = 'Show'; }
+        }
+
+        // ── Settings: custom providers ─────────────────────────
+        function renderCustomProviders(providers) {
+            customProviders = JSON.parse(JSON.stringify(providers));
+            const container = document.getElementById('custom-providers-container');
+            container.innerHTML = '';
+            customProviders.forEach((p, i) => container.appendChild(buildProviderCard(p, i)));
+        }
+
+        function buildProviderCard(p, i) {
+            const card = document.createElement('div');
+            card.className = 'settings-card';
+
+            const header = document.createElement('div');
+            header.className = 'settings-card-header';
+
+            const nameInput = document.createElement('input');
+            nameInput.className   = 'provider-name-input';
+            nameInput.type        = 'text';
+            nameInput.value       = p.name || '';
+            nameInput.placeholder = 'Provider Name';
+            nameInput.addEventListener('input', (e) => { customProviders[i].name = e.target.value; });
+
+            const rightGroup = document.createElement('div');
+            rightGroup.style.cssText = 'display:flex;align-items:center;gap:0.5rem;';
+
+            const toggleLabel = document.createElement('label');
+            toggleLabel.className = 'toggle';
+            const toggleInput = document.createElement('input');
+            toggleInput.type    = 'checkbox';
+            toggleInput.checked = !!p.enabled;
+            toggleInput.addEventListener('change', (e) => { customProviders[i].enabled = e.target.checked; });
+            const toggleSlider = document.createElement('span');
+            toggleSlider.className = 'toggle-slider';
+            toggleLabel.appendChild(toggleInput);
+            toggleLabel.appendChild(toggleSlider);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className   = 'remove-provider-btn';
+            removeBtn.textContent = 'Remove';
+            removeBtn.onclick = () => { customProviders.splice(i, 1); renderCustomProviders(customProviders); };
+
+            rightGroup.appendChild(toggleLabel);
+            rightGroup.appendChild(removeBtn);
+            header.appendChild(nameInput);
+            header.appendChild(rightGroup);
+
+            function field(labelText, type, key) {
+                const fg    = document.createElement('div');
+                fg.className = 'form-group';
+                const lbl   = document.createElement('label');
+                lbl.textContent = labelText;
+
+                if (type === 'password') {
+                    const row = document.createElement('div');
+                    row.className = 'input-with-action';
+                    const inp = document.createElement('input');
+                    inp.type  = 'password'; inp.value = p[key] || '';
+                    inp.addEventListener('input', (e) => { customProviders[i][key] = e.target.value; });
+                    const showBtn = document.createElement('button');
+                    showBtn.className   = 'show-hide-btn';
+                    showBtn.textContent = 'Show';
+                    showBtn.onclick = () => toggleVisibility(inp, showBtn);
+                    row.appendChild(inp); row.appendChild(showBtn);
+                    fg.appendChild(lbl); fg.appendChild(row);
+                } else {
+                    const inp = document.createElement('input');
+                    inp.type  = 'text'; inp.value = p[key] || '';
+                    inp.addEventListener('input', (e) => { customProviders[i][key] = e.target.value; });
+                    fg.appendChild(lbl); fg.appendChild(inp);
+                }
+                return fg;
+            }
+
+            const saveBtn = document.createElement('button');
+            saveBtn.className   = 'settings-save-btn';
+            saveBtn.textContent = 'Save';
+            saveBtn.onclick = () => saveSection({ system: { custom_providers: customProviders } });
+
+            card.appendChild(header);
+            card.appendChild(field('Base URL', 'text', 'base_url'));
+            card.appendChild(field('API Key', 'password', 'api_key'));
+            card.appendChild(field('Model', 'text', 'model'));
+            card.appendChild(saveBtn);
+            return card;
+        }
+
+        function addCustomProvider() {
+            customProviders.push({ name: '', enabled: true, base_url: '', api_key: '', model: '' });
+            const container = document.getElementById('custom-providers-container');
+            container.appendChild(buildProviderCard(customProviders[customProviders.length - 1], customProviders.length - 1));
+        }
+
+        // ── Toast ──────────────────────────────────────────────
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className   = 'toast';
+            toast.textContent = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2000);
+        }
+
+        // ── Event listeners ────────────────────────────────────
         sendBtn.addEventListener('click', sendMessage);
         userInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-            }
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
         });
         newChatBtn.addEventListener('click', initSession);
-        window.onload = initSession;
+
+        document.getElementById('settings-link').addEventListener('click', navigateToSettings);
+
+        profileMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            profileDropdown.classList.toggle('open');
+        });
+
+        document.addEventListener('click', () => {
+            profileDropdown.classList.remove('open');
+            if (activeSessionMenu) { activeSessionMenu.remove(); activeSessionMenu = null; }
+        });
+
+        // ── Boot ───────────────────────────────────────────────
+        window.onload = async () => {
+            if (window.location.pathname === '/settings') {
+                showSettingsView();
+                await loadSettingsData();
+            } else {
+                const match = window.location.pathname.match(/^\/session\/([^/]+)$/);
+                if (match) { await loadSession(match[1]); await loadSessions(); }
+                else        { await initSession(); }
+            }
+            await loadProfile();
+        };
     </script>
 </body>
 

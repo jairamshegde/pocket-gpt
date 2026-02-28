@@ -1,0 +1,6 @@
+from typing import Protocol, AsyncGenerator
+
+
+class LLMServicePort(Protocol):
+    async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]: ...
+    async def generate_title(self, messages: list[dict], model: str) -> str: ...

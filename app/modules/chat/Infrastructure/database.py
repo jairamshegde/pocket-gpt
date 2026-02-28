@@ -1,6 +1,6 @@
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from app.modules.chat.Infrastructure.db_models import Base
+from app.modules.chat.infrastructure.db_models import Base
 from app.core.config import DATABASE_URL
 
 engine = create_async_engine(DATABASE_URL, echo=False)
