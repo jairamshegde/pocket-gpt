@@ -148,6 +148,8 @@ cython_debug/
 
 # claude
 .claude/
-
+CLAUDE.md
 # local settings (contains API keys)
 settings.json
+
+my_readme.md
