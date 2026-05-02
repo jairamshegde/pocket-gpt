@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete as sql_delete
 
 from app.modules.chat.infrastructure.db_models import ChatSessionORM, ChatMessageORM
-from app.modules.chat.domain.models import ChatSession, ChatMessage
+from app.modules.chat.domain.entities import ChatSession, ChatMessage
 
 
 def _to_session(orm: ChatSessionORM) -> ChatSession:
@@ -10,7 +10,7 @@ def _to_session(orm: ChatSessionORM) -> ChatSession:
 
 
 def _to_message(orm: ChatMessageORM) -> ChatMessage:
-    return ChatMessage(id=orm.id, session_id=orm.session_id, role=orm.role, content=orm.content, created_at=orm.created_at)
+    return ChatMessage(id=orm.id, session_id=orm.session_id, role=orm.role, content=orm.content, created_at=orm.created_at, token_input=orm.token_input, token_output=orm.token_output, token_total=orm.token_total)
 
 
 class ChatRepository:
@@ -31,8 +31,8 @@ class ChatRepository:
         orm = result.scalar_one_or_none()
         return _to_session(orm) if orm else None
 
-    async def add_message(self, session_id: str, role: str, content: str) -> ChatMessage:
-        orm = ChatMessageORM(session_id=session_id, role=role, content=content)
+    async def add_message(self, session_id: str, role: str, content: str, token_input: int | None = None, token_output: int | None = None, token_total: int | None = None) -> ChatMessage:
+        orm = ChatMessageORM(session_id=session_id, role=role, content=content, token_input=token_input, token_output=token_output, token_total=token_total)
         self.db.add(orm)
         await self.db.commit()
         await self.db.refresh(orm)

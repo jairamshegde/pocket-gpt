@@ -1,10 +1,12 @@
+import json
+
 from fastapi import APIRouter, Depends, Request, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.chat.infrastructure.database import get_db, AsyncSessionLocal
 from app.modules.chat.infrastructure.repository import ChatRepository
-from app.modules.chat.infrastructure.llm_service import OllamaLLMService
+from app.modules.chat.infrastructure.llm_service import get_llm_service
 from app.modules.chat.application.chat_service import ChatService
 from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.presentation.schemas import (
@@ -21,12 +23,12 @@ router = APIRouter()
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
-    return ChatService(ChatRepository(db), OllamaLLMService())
+    return ChatService(ChatRepository(db), get_llm_service())
 
 
 async def _title_background(session_id: str, messages: list[dict], model: str) -> None:
     async with AsyncSessionLocal() as db:
-        svc = ChatService(ChatRepository(db), OllamaLLMService())
+        svc = ChatService(ChatRepository(db), get_llm_service())
         await svc.update_session_title(session_id, messages, model)
 
 
@@ -93,12 +95,15 @@ async def chat(
     result = {}
 
     async def generate():
-        async for chunk in service.stream_and_save(session_id, request.content, request.model, result):
-            if await raw_request.is_disconnected():
-                break
-            yield chunk
-        if result.get("is_first_exchange") and result.get("messages"):
-            background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
+        try:
+            async for chunk in service.stream_and_save(session_id, request.content, request.model, result):
+                if await raw_request.is_disconnected():
+                    break
+                yield chunk
+            if result.get("is_first_exchange") and result.get("messages"):
+                background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
+        except Exception as exc:
+            yield json.dumps({"error": str(exc)}) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
 
@@ -106,4 +111,4 @@ async def chat(
 @router.get("/sessions/{session_id}/messages", response_model=MessageListResponse)
 async def get_messages(session_id: str, service: ChatService = Depends(get_chat_service)):
     messages = await service.get_messages(session_id)
-    return MessageListResponse(messages=[MessageSchema(role=m.role, content=m.content) for m in messages])
+    return MessageListResponse(messages=[MessageSchema(role=m.role, content=m.content, token_input=m.token_input, token_output=m.token_output, token_total=m.token_total) for m in messages])

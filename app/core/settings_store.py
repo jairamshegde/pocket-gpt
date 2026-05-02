@@ -3,6 +3,8 @@ from pathlib import Path
 
 SETTINGS_FILE = Path("settings.json")
 
+_cache: dict | None = None
+
 DEFAULTS: dict = {
     "user": {
         "name": "Default User",
@@ -11,6 +13,7 @@ DEFAULTS: dict = {
     "system": {
         "system_prompt": "You are a helpful assistant.",
         "ollama": {
+            "enabled": True,
             "base_url": "http://localhost:11434",
             "default_model": "gemma3:1b-it-fp16",
             "timeout": 120,
@@ -42,15 +45,22 @@ def _deep_merge(base: dict, override: dict) -> dict:
 
 
 def load_settings() -> dict:
+    global _cache
+    if _cache is not None:
+        return _cache
     if not SETTINGS_FILE.exists():
-        return DEFAULTS
-    with SETTINGS_FILE.open() as f:
-        data = json.load(f)
-    return _deep_merge(DEFAULTS, data)
+        _cache = DEFAULTS
+    else:
+        with SETTINGS_FILE.open() as f:
+            data = json.load(f)
+        _cache = _deep_merge(DEFAULTS, data)
+    return _cache
 
 
 def save_settings(patch: dict) -> dict:
+    global _cache
     merged = _deep_merge(load_settings(), patch)
     with SETTINGS_FILE.open("w") as f:
         json.dump(merged, f, indent=2)
+    _cache = merged
     return merged

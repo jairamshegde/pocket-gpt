@@ -2,10 +2,11 @@ import json
 import uuid
 from typing import AsyncGenerator
 
-from app.modules.chat.domain.models import ChatSession, ChatMessage
+from app.modules.chat.domain.entities import ChatSession, ChatMessage
 from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.application.ports import ChatRepositoryPort, LLMServicePort
 from app.core.config import DEFAULT_USER_ID
+from app.core.settings_store import load_settings
 
 
 class ChatService:
@@ -31,15 +32,26 @@ class ChatService:
         await self.repo.add_message(session_id, "user", user_content)
         messages = await self.repo.get_messages(session_id)
         result["is_first_exchange"] = len(messages) == 1
-        llm_messages = [{"role": m.role, "content": m.content} for m in messages]
+        system_prompt = load_settings()["system"]["system_prompt"]
+        llm_messages = [{"role": "system", "content": system_prompt}]
+        llm_messages += [{"role": m.role, "content": m.content} for m in messages]
         accumulated = []
 
         async for content in self.llm_svc.stream_chat(llm_messages, model):
             accumulated.append(content)
             yield json.dumps({"content": content}) + "\n"
 
+        usage = getattr(self.llm_svc, "last_usage", None)
+        if usage:
+            yield json.dumps({"usage": usage}) + "\n"
+
         assistant_content = "".join(accumulated)
-        await self.repo.add_message(session_id, "assistant", assistant_content)
+        await self.repo.add_message(
+            session_id, "assistant", assistant_content,
+            token_input=usage.get("input") if usage else None,
+            token_output=usage.get("output") if usage else None,
+            token_total=usage.get("total") if usage else None,
+        )
         result["messages"] = llm_messages + [{"role": "assistant", "content": assistant_content}]
 
     async def get_all_sessions(self) -> list[ChatSession]:

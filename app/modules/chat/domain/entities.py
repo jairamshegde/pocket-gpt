@@ -9,6 +9,9 @@ class ChatMessage:
     id: int | None = None
     session_id: str | None = None
     created_at: datetime | None = None
+    token_input: int | None = None
+    token_output: int | None = None
+    token_total: int | None = None
 
 
 @dataclass

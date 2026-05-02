@@ -16,6 +16,9 @@ class ChatRequest(BaseModel):
 class MessageSchema(BaseModel):
     role: str
     content: str
+    token_input: Optional[int] = None
+    token_output: Optional[int] = None
+    token_total: Optional[int] = None
 
 
 class MessageListResponse(BaseModel):
