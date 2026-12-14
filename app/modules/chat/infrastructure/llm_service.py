@@ -33,6 +33,18 @@ def _set_input(span, provider: str, model: str, messages: list[dict]) -> None:
         span.set_attribute(f"llm.input_messages.{i}.message.content", m["content"])
 
 
+def _explain_ollama_error(exc: Exception, model: str) -> Exception:
+    """Turn Ollama's bare "model not found" 404 into a message that says how to fix it."""
+    if not (isinstance(exc, ollama.ResponseError) and exc.status_code == 404):
+        return exc
+    err = RuntimeError(
+        f"Ollama model '{model}' is not installed. Run `ollama pull {model}`, "
+        "or set an installed model (see `ollama list`) in Settings > Ollama > Default Model."
+    )
+    err.__cause__ = exc
+    return err
+
+
 def _set_error(span, exc: Exception) -> None:
     span.record_exception(exc)
     span.set_status(Status(StatusCode.ERROR, str(exc)))
@@ -65,7 +77,7 @@ class OllamaLLMService:
                         out = chunk.get("eval_count", 0)
                         usage_holder.update({"input": inp, "output": out, "total": inp + out})
             except Exception as exc:
-                loop.call_soon_threadsafe(queue.put_nowait, exc)
+                loop.call_soon_threadsafe(queue.put_nowait, _explain_ollama_error(exc, self.model))
             finally:
                 loop.call_soon_threadsafe(queue.put_nowait, done)
 

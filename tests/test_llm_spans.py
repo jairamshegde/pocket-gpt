@@ -122,3 +122,19 @@ async def test_ollama_think_setting_reaches_chat_and_title(monkeypatch, think):
     await _collect(svc.stream_chat(MESSAGES))
     await svc.generate_title(MESSAGES)
     assert asked == [bool(think)] * 2  # off unless the setting turns it on
+
+
+async def test_ollama_missing_model_explains_fix(monkeypatch):
+    def fake_chat(model, messages, stream, think):
+        raise llm_service.ollama.ResponseError(f"model '{model}' not found", 404)
+
+    svc = OllamaLLMService("http://localhost:11434", 120, "gemma3:1b-it-fp16", False)
+    monkeypatch.setattr(svc._client, "chat", fake_chat)
+    with pytest.raises(RuntimeError) as err:
+        await _collect(svc.stream_chat(MESSAGES))
+
+    msg = str(err.value)
+    assert "gemma3:1b-it-fp16" in msg
+    assert "ollama pull gemma3:1b-it-fp16" in msg
+    assert "Settings" in msg
+    assert isinstance(err.value.__cause__, llm_service.ollama.ResponseError)  # original kept for logs
