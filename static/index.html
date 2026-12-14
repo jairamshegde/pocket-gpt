@@ -1634,9 +1634,24 @@
             }
         }
 
-        // Replies are Markdown. Sanitize the HTML before inserting it, so a reply cannot run scripts.
+        function escapeHtml(text) {
+            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        // Raw HTML from the model is shown as text: it must not restyle the page or add controls.
+        marked.use({ renderer: { html: ({ text }) => escapeHtml(text) } });
+
+        // Second layer, in case raw HTML gets past marked: no scripts (DOMPurify default),
+        // no styles, no form controls.
+        const PURIFY_CONFIG = {
+            FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],
+            FORBID_ATTR: ['style'],
+        };
+
+        // Replies are Markdown. Sanitize the HTML before inserting it.
         function renderMarkdown(el, text) {
-            el.innerHTML = DOMPurify.sanitize(marked.parse(text));
+            el.innerHTML = DOMPurify.sanitize(marked.parse(text), PURIFY_CONFIG);
         }
 
         // Run once per finished reply, not per chunk: language detection takes ~50 ms on long code.
