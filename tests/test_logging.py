@@ -58,9 +58,9 @@ def test_http_request_logged(capsys):
 
 def test_chat_stream_error_is_logged(capsys):
     from app.main import app
-    from app.modules.chat.presentation.routes import get_chat_service
+    from app.modules.chat.presentation.routes import get_llm_chat_service
 
-    app.dependency_overrides[get_chat_service] = lambda: ChatService(FakeRepo(), FakeLLM(fail=True))
+    app.dependency_overrides[get_llm_chat_service] = lambda: ChatService(FakeRepo(), FakeLLM(fail=True))
     try:
         setup_logging()
         body = TestClient(app).post("/api/sessions/s1/chat", json={"content": "hi"}).text

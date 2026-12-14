@@ -18,7 +18,7 @@ logger = logging.getLogger("pocket_gpt.chat")
 
 
 class ChatService:
-    def __init__(self, repo: ChatRepositoryPort, llm_svc: LLMServicePort):
+    def __init__(self, repo: ChatRepositoryPort, llm_svc: LLMServicePort | None = None):
         self.repo = repo
         self.llm_svc = llm_svc
 

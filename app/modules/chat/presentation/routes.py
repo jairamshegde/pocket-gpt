@@ -26,6 +26,11 @@ router = APIRouter()
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
+    return ChatService(ChatRepository(db))
+
+
+def get_llm_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
+    """Only the chat route needs an LLM; it fails here if no provider is enabled."""
     return ChatService(ChatRepository(db), get_llm_service())
 
 
@@ -79,7 +84,7 @@ async def chat(
     request: ChatRequest,
     raw_request: Request,
     background_tasks: BackgroundTasks,
-    service: ChatService = Depends(get_chat_service),
+    service: ChatService = Depends(get_llm_chat_service),
 ):
     await service.get_session(session_id)
 
