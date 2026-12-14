@@ -8,6 +8,11 @@ from opentelemetry.trace import Status, StatusCode
 from app.core.observability import tracer
 from app.core.settings_store import load_settings
 
+TITLE_PROMPT = {
+    "role": "user",
+    "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
+}
+
 
 def _start_llm_span(provider: str):
     """Open an LLM span. Errors are recorded by the caller, so a Stop is not marked as an error."""
@@ -79,12 +84,7 @@ class OllamaLLMService:
                 self.last_usage = usage_holder
 
     async def generate_title(self, messages: list[dict], model: str) -> str:
-        prompt_messages = messages + [
-            {
-                "role": "user",
-                "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
-            }
-        ]
+        prompt_messages = messages + [TITLE_PROMPT]
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, model, prompt_messages)
             try:
@@ -102,14 +102,13 @@ class OpenAILLMService:
     def __init__(self, api_key: str, base_url: str, model: str, provider: str = "openai"):
         from openai import AsyncOpenAI
         self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
-        self._model = model
         self.model = model
         self.provider = provider
         self.last_usage: dict | None = None
 
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
         stream = await self._client.chat.completions.create(
-            model=self._model, messages=messages, stream=True,
+            model=self.model, messages=messages, stream=True,
             stream_options={"include_usage": True},
         )
         async for chunk in stream:
@@ -123,14 +122,9 @@ class OpenAILLMService:
                 yield chunk.choices[0].delta.content
 
     async def generate_title(self, messages: list[dict], model: str) -> str:
-        prompt_messages = messages + [
-            {
-                "role": "user",
-                "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
-            }
-        ]
+        prompt_messages = messages + [TITLE_PROMPT]
         response = await self._client.chat.completions.create(
-            model=self._model, messages=prompt_messages
+            model=self.model, messages=prompt_messages
         )
         return response.choices[0].message.content.strip()
 
@@ -139,7 +133,6 @@ class AnthropicLLMService:
     def __init__(self, api_key: str, model: str):
         from anthropic import AsyncAnthropic
         self._client = AsyncAnthropic(api_key=api_key)
-        self._model = model
         self.model = model
         self.provider = "anthropic"
         self.last_usage: dict | None = None
@@ -152,7 +145,7 @@ class AnthropicLLMService:
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
         system, conv = self._split_messages(messages)
         async with self._client.messages.stream(
-            model=self._model, max_tokens=4096, system=system, messages=conv
+            model=self.model, max_tokens=4096, system=system, messages=conv
         ) as stream:
             async for text in stream.text_stream:
                 yield text
@@ -163,14 +156,9 @@ class AnthropicLLMService:
 
     async def generate_title(self, messages: list[dict], model: str) -> str:
         system, conv = self._split_messages(messages)
-        conv = conv + [
-            {
-                "role": "user",
-                "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
-            }
-        ]
+        conv = conv + [TITLE_PROMPT]
         response = await self._client.messages.create(
-            model=self._model, max_tokens=100, system=system, messages=conv
+            model=self.model, max_tokens=100, system=system, messages=conv
         )
         return response.content[0].text.strip()
 
