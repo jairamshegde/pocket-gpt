@@ -14,5 +14,20 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  phoenix:
+    image: arizephoenix/phoenix:version-23.0.0
+    container_name: pocket_gpt_phoenix
+    restart: always
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+      # Local single-user setup: no login. Ports below are bound to this machine only.
+      PHOENIX_ENABLE_AUTH: "false"
+    ports:
+      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - phoenix_data:/mnt/data
+
 volumes:
   postgres_data:
+  phoenix_data:

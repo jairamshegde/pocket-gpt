@@ -1,5 +1,9 @@
+import asyncio
 import json
+import logging
+import time
 import uuid
+from contextlib import aclosing
 from typing import AsyncGenerator
 
 from app.modules.chat.domain.entities import ChatSession, ChatMessage
@@ -7,6 +11,10 @@ from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.application.ports import ChatRepositoryPort, LLMServicePort
 from app.core.config import DEFAULT_USER_ID
 from app.core.settings_store import load_settings
+from app.core.observability import tracer
+from opentelemetry.trace import Status, StatusCode
+
+logger = logging.getLogger("pocket_gpt.chat")
 
 
 class ChatService:
@@ -29,17 +37,64 @@ class ChatService:
     async def stream_and_save(
         self, session_id: str, user_content: str, model: str, result: dict
     ) -> AsyncGenerator[str, None]:
+        with tracer.start_as_current_span(
+            "chat_turn", record_exception=False, set_status_on_exception=False
+        ) as span:
+            span.set_attribute("openinference.span.kind", "CHAIN")
+            span.set_attribute("session.id", session_id)
+            span.set_attribute("input.value", user_content)
+            span.set_attribute("llm.provider", getattr(self.llm_svc, "provider", "unknown"))
+            span.set_attribute("llm.model_name", getattr(self.llm_svc, "model", None) or model)
+            span.set_attribute("stream.stopped", False)
+            accumulated: list[str] = []
+            start = time.perf_counter()
+            stopped = False
+            try:
+                inner = self._stream_and_save(session_id, user_content, model, result, accumulated)
+                async with aclosing(inner):
+                    async for chunk in inner:
+                        yield chunk
+            except (GeneratorExit, asyncio.CancelledError):
+                stopped = True
+                span.set_attribute("stream.stopped", True)
+                raise
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, str(exc)))
+                raise
+            finally:
+                span.set_attribute("output.value", "".join(accumulated))
+                usage = getattr(self.llm_svc, "last_usage", None) or {}
+                logger.info(
+                    "llm call finished",
+                    extra={
+                        "event": "llm_call",
+                        "session_id": session_id,
+                        "provider": getattr(self.llm_svc, "provider", "unknown"),
+                        "model": getattr(self.llm_svc, "model", None) or model,
+                        "tokens_input": usage.get("input"),
+                        "tokens_output": usage.get("output"),
+                        "tokens_total": usage.get("total"),
+                        "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+                        "stopped": stopped,
+                    },
+                )
+
+    async def _stream_and_save(
+        self, session_id: str, user_content: str, model: str, result: dict, accumulated: list[str]
+    ) -> AsyncGenerator[str, None]:
         await self.repo.add_message(session_id, "user", user_content)
         messages = await self.repo.get_messages(session_id)
         result["is_first_exchange"] = len(messages) == 1
         system_prompt = load_settings()["system"]["system_prompt"]
         llm_messages = [{"role": "system", "content": system_prompt}]
         llm_messages += [{"role": m.role, "content": m.content} for m in messages]
-        accumulated = []
 
-        async for content in self.llm_svc.stream_chat(llm_messages, model):
-            accumulated.append(content)
-            yield json.dumps({"content": content}) + "\n"
+        llm_stream = self.llm_svc.stream_chat(llm_messages, model)
+        async with aclosing(llm_stream):
+            async for content in llm_stream:
+                accumulated.append(content)
+                yield json.dumps({"content": content}) + "\n"
 
         usage = getattr(self.llm_svc, "last_usage", None)
         if usage:
@@ -66,5 +121,9 @@ class ChatService:
         await self.repo.delete_session(session_id)
 
     async def update_session_title(self, session_id: str, messages: list[dict], model: str) -> None:
-        title = await self.llm_svc.generate_title(messages, model)
+        with tracer.start_as_current_span("generate_title") as span:
+            span.set_attribute("openinference.span.kind", "CHAIN")
+            span.set_attribute("session.id", session_id)
+            title = await self.llm_svc.generate_title(messages, model)
+            span.set_attribute("output.value", title)
         await self.repo.update_session_title(session_id, title)
