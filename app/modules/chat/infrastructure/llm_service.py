@@ -3,11 +3,37 @@ import threading
 from typing import AsyncGenerator
 
 import ollama
+from opentelemetry.trace import Status, StatusCode
 
+from app.core.observability import tracer
 from app.core.settings_store import load_settings
 
 
+def _start_llm_span(provider: str):
+    """Open an LLM span. Errors are recorded by the caller, so a Stop is not marked as an error."""
+    return tracer.start_as_current_span(
+        f"{provider}.chat", record_exception=False, set_status_on_exception=False
+    )
+
+
+def _set_input(span, provider: str, model: str, messages: list[dict]) -> None:
+    span.set_attribute("openinference.span.kind", "LLM")
+    span.set_attribute("llm.provider", provider)
+    span.set_attribute("llm.model_name", model)
+    for i, m in enumerate(messages):
+        span.set_attribute(f"llm.input_messages.{i}.message.role", m["role"])
+        span.set_attribute(f"llm.input_messages.{i}.message.content", m["content"])
+
+
+def _set_error(span, exc: Exception) -> None:
+    span.record_exception(exc)
+    span.set_status(Status(StatusCode.ERROR, str(exc)))
+
+
 class OllamaLLMService:
+    provider = "ollama"
+    model = None  # Ollama uses the model the request asks for
+
     def __init__(self):
         self.last_usage: dict | None = None
 
@@ -15,6 +41,7 @@ class OllamaLLMService:
         queue: asyncio.Queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
         usage_holder: dict = {}
+        done = object()
 
         def _sync_stream():
             try:
@@ -24,19 +51,32 @@ class OllamaLLMService:
                         inp = chunk.get("prompt_eval_count", 0)
                         out = chunk.get("eval_count", 0)
                         usage_holder.update({"input": inp, "output": out, "total": inp + out})
+            except Exception as exc:
+                loop.call_soon_threadsafe(queue.put_nowait, exc)
             finally:
-                loop.call_soon_threadsafe(queue.put_nowait, None)
+                loop.call_soon_threadsafe(queue.put_nowait, done)
 
-        threading.Thread(target=_sync_stream, daemon=True).start()
+        with _start_llm_span(self.provider) as span:
+            _set_input(span, self.provider, model, messages)
+            threading.Thread(target=_sync_stream, daemon=True).start()
+            output = []
+            while True:
+                item = await queue.get()
+                if item is done:
+                    break
+                if isinstance(item, Exception):
+                    _set_error(span, item)
+                    raise item
+                output.append(item)
+                yield item
 
-        while True:
-            content = await queue.get()
-            if content is None:
-                break
-            yield content
-
-        if usage_holder:
-            self.last_usage = usage_holder
+            span.set_attribute("llm.output_messages.0.message.role", "assistant")
+            span.set_attribute("llm.output_messages.0.message.content", "".join(output))
+            if usage_holder:
+                span.set_attribute("llm.token_count.prompt", usage_holder["input"])
+                span.set_attribute("llm.token_count.completion", usage_holder["output"])
+                span.set_attribute("llm.token_count.total", usage_holder["total"])
+                self.last_usage = usage_holder
 
     async def generate_title(self, messages: list[dict], model: str) -> str:
         prompt_messages = messages + [
@@ -45,15 +85,26 @@ class OllamaLLMService:
                 "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
             }
         ]
-        response = await asyncio.to_thread(lambda: ollama.chat(model=model, messages=prompt_messages))
-        return response["message"]["content"].strip()
+        with _start_llm_span(self.provider) as span:
+            _set_input(span, self.provider, model, prompt_messages)
+            try:
+                response = await asyncio.to_thread(lambda: ollama.chat(model=model, messages=prompt_messages))
+            except Exception as exc:
+                _set_error(span, exc)
+                raise
+            content = response["message"]["content"]
+            span.set_attribute("llm.output_messages.0.message.role", "assistant")
+            span.set_attribute("llm.output_messages.0.message.content", content)
+        return content.strip()
 
 
 class OpenAILLMService:
-    def __init__(self, api_key: str, base_url: str, model: str):
+    def __init__(self, api_key: str, base_url: str, model: str, provider: str = "openai"):
         from openai import AsyncOpenAI
         self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
         self._model = model
+        self.model = model
+        self.provider = provider
         self.last_usage: dict | None = None
 
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
@@ -89,6 +140,8 @@ class AnthropicLLMService:
         from anthropic import AsyncAnthropic
         self._client = AsyncAnthropic(api_key=api_key)
         self._model = model
+        self.model = model
+        self.provider = "anthropic"
         self.last_usage: dict | None = None
 
     def _split_messages(self, messages: list[dict]) -> tuple[str, list[dict]]:
@@ -130,7 +183,7 @@ def get_llm_service():
         return OpenAILLMService(cfg["openai"]["api_key"], cfg["openai"]["base_url"], cfg["openai"]["model"])
     for p in cfg.get("custom_providers", []):
         if p.get("enabled"):
-            return OpenAILLMService(p["api_key"], p["base_url"], p["model"])
+            return OpenAILLMService(p["api_key"], p["base_url"], p["model"], provider=p.get("name") or "custom")
     if cfg["ollama"]["enabled"]:
         return OllamaLLMService()
     raise RuntimeError("No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings.")
