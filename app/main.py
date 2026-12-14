@@ -6,10 +6,12 @@ from fastapi.responses import FileResponse
 from app.modules.chat.presentation.routes import router as chat_router
 from app.modules.settings.routes import router as settings_router
 from app.modules.chat.infrastructure.database import init_db
+from app.core.observability import setup_tracing
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_tracing()
     await init_db()
     yield
 
