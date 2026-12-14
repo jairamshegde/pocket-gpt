@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from functools import lru_cache
 from typing import AsyncGenerator
 
 import ollama
@@ -33,6 +34,12 @@ def _set_input(span, provider: str, model: str, messages: list[dict]) -> None:
         span.set_attribute(f"llm.input_messages.{i}.message.content", m["content"])
 
 
+@lru_cache(maxsize=8)
+def _ollama_client(base_url: str, timeout: float) -> ollama.Client:
+    """One client (one connection pool) per host and timeout, shared across chats."""
+    return ollama.Client(host=base_url, timeout=timeout)
+
+
 def _explain_ollama_error(exc: Exception, model: str) -> Exception:
     """Turn Ollama's bare model errors into messages that say how to fix them."""
     if not isinstance(exc, ollama.ResponseError):
@@ -63,7 +70,7 @@ class OllamaLLMService:
     provider = "ollama"
 
     def __init__(self, base_url: str, timeout: float, model: str, think: bool):
-        self._client = ollama.Client(host=base_url, timeout=timeout)
+        self._client = _ollama_client(base_url, timeout)
         self.model = model
         self.think = think  # thinking models are much slower to start answering
         self.last_usage: dict | None = None

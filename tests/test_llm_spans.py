@@ -162,3 +162,11 @@ async def test_ollama_no_thinking_support_points_to_toggle(monkeypatch):
     assert "'m1' does not support thinking" in str(err)
     assert "Settings > Ollama > Thinking" in str(err)
     assert isinstance(err.__cause__, llm_service.ollama.ResponseError)
+
+
+def test_ollama_services_share_one_client_per_host_and_timeout():
+    a = OllamaLLMService("http://localhost:11434", 120, "m1", False)
+    b = OllamaLLMService("http://localhost:11434", 120, "m2", True)
+    c = OllamaLLMService("http://gpu-box:11434", 120, "m1", False)
+    assert a._client is b._client  # no new connection pool per chat
+    assert a._client is not c._client
