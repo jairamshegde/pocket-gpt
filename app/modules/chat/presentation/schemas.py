@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from app.core.config import settings
 
 
 class SessionResponse(BaseModel):
@@ -9,7 +8,6 @@ class SessionResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     content: str
-    model: str = settings.default_model
 
 
 class MessageSchema(BaseModel):

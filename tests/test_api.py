@@ -46,10 +46,6 @@ def test_missing_session_returns_404(client, method, path):
     assert resp.json() == {"detail": "Session not found: nope"}
 
 
-def test_chat_rejects_null_model(client):
-    assert client.post("/api/sessions/s1/chat", json={"content": "hi", "model": None}).status_code == 422
-
-
 def test_session_routes_work_with_no_llm_provider(monkeypatch):
     from app.core import settings_store
     from app.modules.chat.infrastructure.repository import ChatRepository

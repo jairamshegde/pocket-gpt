@@ -34,10 +34,10 @@ def get_llm_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
     return ChatService(ChatRepository(db), get_llm_service())
 
 
-async def _title_background(session_id: str, messages: list[dict], model: str) -> None:
+async def _title_background(session_id: str, messages: list[dict]) -> None:
     async with AsyncSessionLocal() as db:
         svc = ChatService(ChatRepository(db), get_llm_service())
-        await svc.update_session_title(session_id, messages, model)
+        await svc.update_session_title(session_id, messages)
 
 
 @router.get("/profile", response_model=UserProfile)
@@ -92,7 +92,7 @@ async def chat(
 
     async def generate():
         try:
-            stream = service.stream_and_save(session_id, request.content, request.model, result)
+            stream = service.stream_and_save(session_id, request.content, result)
             async with aclosing(stream):
                 async for chunk in stream:
                     if await raw_request.is_disconnected():
@@ -100,7 +100,7 @@ async def chat(
                     yield chunk
             if result.get("is_first_exchange") and result.get("messages"):
                 background_tasks.add_task(
-                    _title_background, session_id, result["messages"], request.model
+                    _title_background, session_id, result["messages"]
                 )
         except Exception as exc:
             logger.exception(

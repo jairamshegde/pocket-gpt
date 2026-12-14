@@ -47,7 +47,7 @@ class OllamaLLMService:
         self.think = think  # thinking models are much slower to start answering
         self.last_usage: dict | None = None
 
-    async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
+    async def stream_chat(self, messages: list[dict]) -> AsyncGenerator[str, None]:
         queue: asyncio.Queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
         usage_holder: dict = {}
@@ -91,7 +91,7 @@ class OllamaLLMService:
                 span.set_attribute("llm.token_count.total", usage_holder["total"])
                 self.last_usage = usage_holder
 
-    async def generate_title(self, messages: list[dict], model: str) -> str:
+    async def generate_title(self, messages: list[dict]) -> str:
         prompt_messages = messages + [TITLE_PROMPT]
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, self.model, prompt_messages)
@@ -116,7 +116,7 @@ class OpenAILLMService:
         self.provider = provider
         self.last_usage: dict | None = None
 
-    async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
+    async def stream_chat(self, messages: list[dict]) -> AsyncGenerator[str, None]:
         stream = await self._client.chat.completions.create(
             model=self.model, messages=messages, stream=True,
             stream_options={"include_usage": True},
@@ -131,7 +131,7 @@ class OpenAILLMService:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-    async def generate_title(self, messages: list[dict], model: str) -> str:
+    async def generate_title(self, messages: list[dict]) -> str:
         prompt_messages = messages + [TITLE_PROMPT]
         response = await self._client.chat.completions.create(
             model=self.model, messages=prompt_messages
@@ -152,7 +152,7 @@ class AnthropicLLMService:
         conv = [m for m in messages if m["role"] != "system"]
         return system, conv
 
-    async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
+    async def stream_chat(self, messages: list[dict]) -> AsyncGenerator[str, None]:
         system, conv = self._split_messages(messages)
         async with self._client.messages.stream(
             model=self.model, max_tokens=4096, system=system, messages=conv
@@ -164,7 +164,7 @@ class AnthropicLLMService:
             out = final.usage.output_tokens
             self.last_usage = {"input": inp, "output": out, "total": inp + out}
 
-    async def generate_title(self, messages: list[dict], model: str) -> str:
+    async def generate_title(self, messages: list[dict]) -> str:
         system, conv = self._split_messages(messages)
         conv = conv + [TITLE_PROMPT]
         response = await self._client.messages.create(

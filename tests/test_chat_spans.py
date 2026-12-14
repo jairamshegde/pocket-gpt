@@ -30,20 +30,20 @@ class FakeRepo:
 
 class FakeLLM:
     provider = "fake"
-    model = None
+    model = "m1"
 
     def __init__(self, fail: bool = False):
         self.fail = fail
         self.last_usage = None
 
-    async def stream_chat(self, messages, model):
+    async def stream_chat(self, messages):
         if self.fail:
             raise RuntimeError("llm down")
         for chunk in ("a", "b"):
             yield chunk
         self.last_usage = {"input": 1, "output": 2, "total": 3}
 
-    async def generate_title(self, messages, model):
+    async def generate_title(self, messages):
         return "A title"
 
 
@@ -59,7 +59,7 @@ def _span(exporter, name):
 
 async def test_chat_turn_span_records_turn(span_exporter):
     svc = ChatService(FakeRepo(), FakeLLM())
-    [_ async for _ in svc.stream_and_save("s1", "hello", "m1", {})]
+    [_ async for _ in svc.stream_and_save("s1", "hello", {})]
 
     span = _span(span_exporter, "chat_turn")
     attrs = span.attributes
@@ -74,7 +74,7 @@ async def test_chat_turn_span_records_turn(span_exporter):
 
 async def test_chat_turn_span_marked_stopped_on_close(span_exporter, caplog):
     caplog.set_level(logging.ERROR)
-    gen = ChatService(FakeRepo(), FakeLLM()).stream_and_save("s1", "hello", "m1", {})
+    gen = ChatService(FakeRepo(), FakeLLM()).stream_and_save("s1", "hello", {})
     await gen.__anext__()
     await gen.aclose()
 
@@ -87,14 +87,14 @@ async def test_chat_turn_span_marked_stopped_on_close(span_exporter, caplog):
 async def test_chat_turn_error_marks_span(span_exporter):
     svc = ChatService(FakeRepo(), FakeLLM(fail=True))
     with pytest.raises(RuntimeError):
-        [_ async for _ in svc.stream_and_save("s1", "hello", "m1", {})]
+        [_ async for _ in svc.stream_and_save("s1", "hello", {})]
 
     assert _span(span_exporter, "chat_turn").status.status_code == StatusCode.ERROR
 
 
 async def test_generate_title_span(span_exporter):
     repo = FakeRepo()
-    await ChatService(repo, FakeLLM()).update_session_title("s1", [{"role": "user", "content": "hi"}], "m1")
+    await ChatService(repo, FakeLLM()).update_session_title("s1", [{"role": "user", "content": "hi"}])
 
     span = _span(span_exporter, "generate_title")
     assert span.attributes["session.id"] == "s1"
@@ -112,7 +112,7 @@ async def test_stop_closes_inner_llm_span_cleanly(span_exporter, caplog, monkeyp
     ollama_svc = llm_service.OllamaLLMService("http://localhost:11434", 120, "m1", False)
     monkeypatch.setattr(ollama_svc._client, "chat", fake_chat)
     caplog.set_level(logging.ERROR)
-    gen = ChatService(FakeRepo(), ollama_svc).stream_and_save("s1", "hi", "m1", {})
+    gen = ChatService(FakeRepo(), ollama_svc).stream_and_save("s1", "hi", {})
     await gen.__anext__()
     await gen.aclose()
 
@@ -127,7 +127,7 @@ async def test_cancelled_stream_marked_stopped(span_exporter):
     import asyncio
 
     class SlowLLM(FakeLLM):
-        async def stream_chat(self, messages, model):
+        async def stream_chat(self, messages):
             yield "a"
             await asyncio.sleep(10)
             yield "b"
@@ -135,7 +135,7 @@ async def test_cancelled_stream_marked_stopped(span_exporter):
     first_chunk = asyncio.Event()
 
     async def consume():
-        async for _ in ChatService(FakeRepo(), SlowLLM()).stream_and_save("s1", "hi", "m1", {}):
+        async for _ in ChatService(FakeRepo(), SlowLLM()).stream_and_save("s1", "hi", {}):
             first_chunk.set()
 
     task = asyncio.create_task(consume())

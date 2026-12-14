@@ -36,10 +36,10 @@ class ChatService:
         return await self.repo.get_messages(session_id)
 
     async def stream_and_save(
-        self, session_id: str, user_content: str, model: str, result: dict
+        self, session_id: str, user_content: str, result: dict
     ) -> AsyncGenerator[str, None]:
         provider = getattr(self.llm_svc, "provider", "unknown")
-        model_name = getattr(self.llm_svc, "model", None) or model
+        model_name = self.llm_svc.model
         with tracer.start_as_current_span(
             "chat_turn", record_exception=False, set_status_on_exception=False
         ) as span:
@@ -53,7 +53,7 @@ class ChatService:
             start = time.perf_counter()
             stopped = False
             try:
-                inner = self._stream_and_save(session_id, user_content, model, result, accumulated)
+                inner = self._stream_and_save(session_id, user_content, result, accumulated)
                 async with aclosing(inner):
                     async for chunk in inner:
                         yield chunk
@@ -84,7 +84,7 @@ class ChatService:
                 )
 
     async def _stream_and_save(
-        self, session_id: str, user_content: str, model: str, result: dict, accumulated: list[str]
+        self, session_id: str, user_content: str, result: dict, accumulated: list[str]
     ) -> AsyncGenerator[str, None]:
         await self.repo.add_message(session_id, "user", user_content)
         messages = await self.repo.get_messages(session_id)
@@ -93,7 +93,7 @@ class ChatService:
         llm_messages = [{"role": "system", "content": system_prompt}]
         llm_messages += [{"role": m.role, "content": m.content} for m in messages]
 
-        llm_stream = self.llm_svc.stream_chat(llm_messages, model)
+        llm_stream = self.llm_svc.stream_chat(llm_messages)
         async with aclosing(llm_stream):
             async for content in llm_stream:
                 accumulated.append(content)
@@ -123,10 +123,10 @@ class ChatService:
         await self.get_session(session_id)
         await self.repo.delete_session(session_id)
 
-    async def update_session_title(self, session_id: str, messages: list[dict], model: str) -> None:
+    async def update_session_title(self, session_id: str, messages: list[dict]) -> None:
         with tracer.start_as_current_span("generate_title") as span:
             span.set_attribute("openinference.span.kind", "CHAIN")
             span.set_attribute("session.id", session_id)
-            title = await self.llm_svc.generate_title(messages, model)
+            title = await self.llm_svc.generate_title(messages)
             span.set_attribute("output.value", title)
         await self.repo.update_session_title(session_id, title)

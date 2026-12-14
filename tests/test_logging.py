@@ -31,7 +31,7 @@ def test_log_line_outside_span_has_empty_ids(capsys):
 async def test_llm_call_log_has_no_content(span_exporter, capsys):
     setup_logging()
     svc = ChatService(FakeRepo(), FakeLLM())
-    [_ async for _ in svc.stream_and_save("s1", "secret-text", "m1", {})]
+    [_ async for _ in svc.stream_and_save("s1", "secret-text", {})]
     out = capsys.readouterr().out
 
     (line,) = [l for l in _lines(out) if l.get("event") == "llm_call"]

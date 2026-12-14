@@ -25,7 +25,7 @@ async def test_ollama_stream_emits_llm_span(span_exporter, monkeypatch):
         yield {"message": {"content": "Hi"}}
         yield {"message": {"content": "!"}, "done": True, "prompt_eval_count": 3, "eval_count": 2}
 
-    chunks = await _collect(_ollama(monkeypatch, fake_chat).stream_chat(MESSAGES, "m1"))
+    chunks = await _collect(_ollama(monkeypatch, fake_chat).stream_chat(MESSAGES))
 
     assert "".join(chunks) == "Hi!"
     (span,) = span_exporter.get_finished_spans()
@@ -48,7 +48,7 @@ async def test_ollama_error_marks_span(span_exporter, monkeypatch):
         yield  # pragma: no cover
 
     with pytest.raises(RuntimeError, match="down"):
-        await _collect(_ollama(monkeypatch, fake_chat).stream_chat(MESSAGES, "m1"))
+        await _collect(_ollama(monkeypatch, fake_chat).stream_chat(MESSAGES))
 
     (span,) = span_exporter.get_finished_spans()
     assert span.status.status_code == StatusCode.ERROR
@@ -56,7 +56,7 @@ async def test_ollama_error_marks_span(span_exporter, monkeypatch):
 
 async def test_ollama_title_emits_llm_span(span_exporter, monkeypatch):
     svc = _ollama(monkeypatch, lambda model, messages, think: {"message": {"content": " Greeting chat "}})
-    title = await svc.generate_title(MESSAGES, "m1")
+    title = await svc.generate_title(MESSAGES)
 
     assert title == "Greeting chat"
     (span,) = span_exporter.get_finished_spans()
@@ -99,7 +99,7 @@ async def test_ollama_chats_with_model_from_settings(monkeypatch):
 
     svc = llm_service.get_llm_service()
     monkeypatch.setattr(svc._client, "chat", fake_chat)
-    await _collect(svc.stream_chat(MESSAGES, "gemma3:1b-it-fp16"))
+    await _collect(svc.stream_chat(MESSAGES))
     assert asked == ["qwen3.5:4b-mlx"]
 
 
@@ -119,6 +119,6 @@ async def test_ollama_think_setting_reaches_chat_and_title(monkeypatch, think):
 
     svc = llm_service.get_llm_service()
     monkeypatch.setattr(svc._client, "chat", fake_chat)
-    await _collect(svc.stream_chat(MESSAGES, "m1"))
-    await svc.generate_title(MESSAGES, "m1")
+    await _collect(svc.stream_chat(MESSAGES))
+    await svc.generate_title(MESSAGES)
     assert asked == [bool(think)] * 2  # off unless the setting turns it on
