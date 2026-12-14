@@ -22,6 +22,12 @@ class ChatService:
         self.repo = repo
         self.llm_svc = llm_svc
 
+    @property
+    def _llm(self) -> LLMServicePort:
+        if self.llm_svc is None:
+            raise RuntimeError("ChatService was created without an LLM service")
+        return self.llm_svc
+
     async def create_session(self) -> ChatSession:
         return await self.repo.create_session(str(uuid.uuid4()), DEFAULT_USER_ID)
 
@@ -38,8 +44,8 @@ class ChatService:
     async def stream_and_save(
         self, session_id: str, user_content: str, result: dict
     ) -> AsyncGenerator[str, None]:
-        provider = getattr(self.llm_svc, "provider", "unknown")
-        model_name = self.llm_svc.model
+        provider = getattr(self._llm, "provider", "unknown")
+        model_name = self._llm.model
         with tracer.start_as_current_span(
             "chat_turn", record_exception=False, set_status_on_exception=False
         ) as span:
@@ -67,7 +73,7 @@ class ChatService:
                 raise
             finally:
                 span.set_attribute("output.value", "".join(accumulated))
-                usage = getattr(self.llm_svc, "last_usage", None) or {}
+                usage = getattr(self._llm, "last_usage", None) or {}
                 logger.info(
                     "llm call finished",
                     extra={
@@ -93,13 +99,13 @@ class ChatService:
         llm_messages = [{"role": "system", "content": system_prompt}]
         llm_messages += [{"role": m.role, "content": m.content} for m in messages]
 
-        llm_stream = self.llm_svc.stream_chat(llm_messages)
+        llm_stream = self._llm.stream_chat(llm_messages)
         async with aclosing(llm_stream):
             async for content in llm_stream:
                 accumulated.append(content)
                 yield json.dumps({"content": content}) + "\n"
 
-        usage = getattr(self.llm_svc, "last_usage", None) or {}
+        usage = getattr(self._llm, "last_usage", None) or {}
         if usage:
             yield json.dumps({"usage": usage}) + "\n"
 
@@ -127,6 +133,6 @@ class ChatService:
         with tracer.start_as_current_span("generate_title") as span:
             span.set_attribute("openinference.span.kind", "CHAIN")
             span.set_attribute("session.id", session_id)
-            title = await self.llm_svc.generate_title(messages)
+            title = await self._llm.generate_title(messages)
             span.set_attribute("output.value", title)
         await self.repo.update_session_title(session_id, title)

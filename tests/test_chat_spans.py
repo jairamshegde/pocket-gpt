@@ -147,3 +147,11 @@ async def test_cancelled_stream_marked_stopped(span_exporter):
     span = _span(span_exporter, "chat_turn")
     assert span.attributes["stream.stopped"] is True
     assert span.status.status_code != StatusCode.ERROR
+
+
+async def test_service_without_llm_fails_with_clear_error():
+    svc = ChatService(FakeRepo())
+    with pytest.raises(RuntimeError, match="without an LLM service"):
+        [_ async for _ in svc.stream_and_save("s1", "hi", {})]
+    with pytest.raises(RuntimeError, match="without an LLM service"):
+        await svc.update_session_title("s1", [])
