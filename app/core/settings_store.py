@@ -95,13 +95,19 @@ def _restore_keys(stored_system: dict, patch_system: dict) -> None:
         incoming.pop("api_key_set", None)
         if "api_key" in incoming and _is_placeholder(incoming["api_key"]):
             incoming["api_key"] = stored_system.get(name, {}).get("api_key", "")
-    stored_custom = stored_system.get("custom_providers", [])
+    # Custom providers can be removed or reordered in the UI, so a masked key is matched
+    # to the stored key with the same mask (same position first), never by position alone.
+    stored_keys = [p.get("api_key", "") for p in stored_system.get("custom_providers", []) if isinstance(p, dict)]
     for i, provider in enumerate(patch_system.get("custom_providers") or []):
         if not isinstance(provider, dict):
             continue
         provider.pop("api_key_set", None)
-        if _is_placeholder(provider.get("api_key")):
-            provider["api_key"] = stored_custom[i].get("api_key", "") if i < len(stored_custom) else ""
+        incoming = provider.get("api_key")
+        if not _is_placeholder(incoming):
+            continue
+        matches = [j for j, key in enumerate(stored_keys) if key and incoming and mask_key(key) == incoming]
+        j = i if i in matches else (matches[0] if matches else None)
+        provider["api_key"] = stored_keys[j] if j is not None else ""
 
 
 def save_settings(patch: dict) -> dict:

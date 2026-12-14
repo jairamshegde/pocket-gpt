@@ -98,3 +98,17 @@ def test_settings_file_is_owner_only(client, settings_file):
     os.chmod(settings_file, 0o644)
     client.patch("/api/settings", json={"system": {"openai": {"model": "gpt-y"}}})
     assert stat.S_IMODE(os.stat(settings_file).st_mode) == 0o600
+
+
+def test_removing_first_custom_provider_does_not_shift_keys(client, settings_file):
+    settings_file.write_text(json.dumps({"system": {"custom_providers": [
+        {"name": "groq", "api_key": "gsk-AAAA1111", "base_url": "https://api.groq.com"},
+        {"name": "other", "api_key": "oth-BBBB2222", "base_url": "https://other.example"},
+    ]}}))
+    settings_store._cache = None
+    # UI removed "groq" and posts back the remaining card with its mask
+    client.patch("/api/settings", json={"system": {"custom_providers": [
+        {"name": "other", "api_key": "••••2222", "base_url": "https://other.example"},
+    ]}})
+    (provider,) = load_settings()["system"]["custom_providers"]
+    assert provider["api_key"] == "oth-BBBB2222"
