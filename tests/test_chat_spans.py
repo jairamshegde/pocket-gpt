@@ -119,3 +119,30 @@ async def test_stop_closes_inner_llm_span_cleanly(span_exporter, caplog, monkeyp
     assert "ollama.chat" in names
     assert _span(span_exporter, "ollama.chat").parent.span_id == _span(span_exporter, "chat_turn").context.span_id
     assert "Failed to detach context" not in caplog.text
+
+
+async def test_cancelled_stream_marked_stopped(span_exporter):
+    """Starlette cancels the response task when the browser disconnects; that is a Stop too."""
+    import asyncio
+
+    class SlowLLM(FakeLLM):
+        async def stream_chat(self, messages, model):
+            yield "a"
+            await asyncio.sleep(10)
+            yield "b"
+
+    first_chunk = asyncio.Event()
+
+    async def consume():
+        async for _ in ChatService(FakeRepo(), SlowLLM()).stream_and_save("s1", "hi", "m1", {}):
+            first_chunk.set()
+
+    task = asyncio.create_task(consume())
+    await first_chunk.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    span = _span(span_exporter, "chat_turn")
+    assert span.attributes["stream.stopped"] is True
+    assert span.status.status_code != StatusCode.ERROR

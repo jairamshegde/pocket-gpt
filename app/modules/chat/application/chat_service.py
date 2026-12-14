@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -53,7 +54,7 @@ class ChatService:
                 async with aclosing(inner):
                     async for chunk in inner:
                         yield chunk
-            except GeneratorExit:
+            except (GeneratorExit, asyncio.CancelledError):
                 stopped = True
                 span.set_attribute("stream.stopped", True)
                 raise
