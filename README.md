@@ -1,5 +1,7 @@
 # Pocket GPT
 
+> One command and BYOK, your assistant is ready.
+
 A self-hosted chat app you run on your own machine with your own model. Point it at a local Ollama model, any OpenAI-compatible API, or Anthropic, and chat from a single-page web UI. Conversations are stored in Postgres.
 
 ## Features
