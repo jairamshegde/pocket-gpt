@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pocket GPT</title>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/vendor/hljs-github.min.css" id="hljs-light">
+    <link rel="stylesheet" href="/static/vendor/hljs-github-dark.min.css" id="hljs-dark">
+    <script src="/static/vendor/marked.umd.js"></script>
+    <script src="/static/vendor/purify.min.js"></script>
+    <script src="/static/vendor/highlight.min.js"></script>
     <style>
         :root {
             --color-text: #1E2428;
@@ -498,6 +503,20 @@
 
         .content a:hover {
             text-decoration: underline;
+        }
+
+        .content table {
+            display: block;
+            overflow-x: auto;
+            border-collapse: collapse;
+            margin: 0.9rem 0;
+        }
+
+        .content th,
+        .content td {
+            border: 1px solid var(--color-border);
+            padding: 0.4rem 0.7rem;
+            text-align: left;
         }
 
         .content blockquote {
@@ -1254,6 +1273,8 @@
 
         function setTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
+            document.getElementById('hljs-light').disabled = theme === 'dark';
+            document.getElementById('hljs-dark').disabled = theme !== 'dark';
             localStorage.setItem('theme', theme);
             themeToggleBtn.lastChild && (themeToggleBtn.lastChild.textContent = theme === 'dark' ? ' Light Theme' : ' Dark Theme');
         }
@@ -1540,6 +1561,14 @@
             addMessage('user', content);
             toggleGenerating(true);
             currentAbortController = new AbortController();
+            let aiEl = null;
+            let aiContent = '';
+            let frame = 0;  // pending redraw: at most one per screen frame, not one per chunk
+            const renderReply = () => {
+                frame = 0;
+                renderMarkdown(aiEl.querySelector('.content'), aiContent);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            };
 
             try {
                 const response = await fetch('/api/sessions/' + sessionId + '/chat', {
@@ -1550,25 +1579,30 @@
                 });
                 if (!response.ok) {
                     const body = await response.json().catch(() => ({}));
-                    addMessage('assistant', body.detail || 'Sorry, something went wrong.');
+                    const errEl = addMessage('assistant', '');
+                    renderError(errEl.querySelector('.content'), body.detail || 'Sorry, something went wrong.');
                     return;
                 }
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
-                const aiEl = addMessage('assistant', '');
-                let aiContent = '';
+                let buffer = '';  // a JSON line can be cut across two reads
+                aiEl = addMessage('assistant', '');
 
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
-                    for (const line of decoder.decode(value, { stream: true }).split('\n')) {
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();  // keep the unfinished last line for the next read
+                    for (const line of lines) {
                         if (!line.trim()) continue;
                         try {
                             const data = JSON.parse(line);
                             if (data.error) {
-                                aiEl.querySelector('.content').innerText = data.error;
-                                aiEl.querySelector('.content').style.color = 'var(--color-danger)';
+                                cancelAnimationFrame(frame);
+                                frame = 0;
+                                renderError(aiEl.querySelector('.content'), data.error);
                                 return;
                             }
                             if (data.usage) {
@@ -1580,8 +1614,7 @@
                                 continue;
                             }
                             aiContent += data.content;
-                            aiEl.querySelector('.content').innerText = aiContent;
-                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                            if (!frame) frame = requestAnimationFrame(renderReply);
                         } catch (e) {
                             console.error('chunk parse error', e);
                         }
@@ -1606,9 +1639,64 @@
                     addMessage('assistant', 'Sorry, something went wrong.');
                 }
             } finally {
+                if (aiEl) {
+                    // Draw the last chunks now (also after Stop), then highlight once.
+                    if (frame) {
+                        cancelAnimationFrame(frame);
+                        renderReply();
+                    }
+                    highlightCode(aiEl.querySelector('.content'));
+                }
                 toggleGenerating(false);
                 currentAbortController = null;
             }
+        }
+
+        function escapeHtml(text) {
+            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        marked.use({
+            renderer: {
+                // Raw HTML from the model is shown as text: it must not restyle the page or add controls.
+                html: ({ text }) => escapeHtml(text),
+                // Images become links: loading them would send a request to any URL the model writes,
+                // which a prompt injection can use to leak the chat.
+                image: ({ href, text }) => `<a href="${escapeHtml(href)}">${escapeHtml(text || href)}</a>`,
+            },
+        });
+
+        // Second layer, in case raw HTML gets past marked: no scripts (DOMPurify default),
+        // no styles, no form controls, no images.
+        const PURIFY_CONFIG = {
+            FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'img'],
+            FORBID_ATTR: ['style'],
+        };
+
+        // Links open in a new tab, so clicking one does not leave the chat or cut off a reply.
+        DOMPurify.addHook('afterSanitizeAttributes', node => {
+            if (node.tagName === 'A') {
+                node.setAttribute('target', '_blank');
+                node.setAttribute('rel', 'noopener noreferrer');
+            }
+        });
+
+        // Replies are Markdown. Sanitize the HTML before inserting it.
+        function renderMarkdown(el, text) {
+            el.innerHTML = DOMPurify.sanitize(marked.parse(text), PURIFY_CONFIG);
+        }
+
+        // Errors are plain text: only `backtick` spans (command hints) are shown as code.
+        function renderError(el, text) {
+            el.innerHTML = escapeHtml(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+            el.style.color = 'var(--color-danger)';
+        }
+
+        // Run once per finished reply, not per chunk: language detection takes ~50 ms on long code.
+        // Each block gets its own task, so opening a session with a lot of code does not freeze the page.
+        function highlightCode(el) {
+            el.querySelectorAll('pre code').forEach(block => setTimeout(() => hljs.highlightElement(block)));
         }
 
         function addMessage(role, content) {
@@ -1621,7 +1709,12 @@
             avatar.innerText = role === 'user' ? 'U' : 'AI';
             const contentDiv = document.createElement('div');
             contentDiv.className = 'content';
-            contentDiv.innerText = content;
+            if (role === 'assistant') {
+                renderMarkdown(contentDiv, content);
+                highlightCode(contentDiv);
+            } else {
+                contentDiv.innerText = content;
+            }
             const body = document.createElement('div');
             body.style.cssText = 'display:flex;flex-direction:column;min-width:0;flex:1';
             body.appendChild(contentDiv);
