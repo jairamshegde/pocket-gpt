@@ -1579,7 +1579,8 @@
                 });
                 if (!response.ok) {
                     const body = await response.json().catch(() => ({}));
-                    addMessage('assistant', body.detail || 'Sorry, something went wrong.');
+                    const errEl = addMessage('assistant', '');
+                    renderError(errEl.querySelector('.content'), body.detail || 'Sorry, something went wrong.');
                     return;
                 }
 
@@ -1597,8 +1598,7 @@
                             if (data.error) {
                                 cancelAnimationFrame(frame);
                                 frame = 0;
-                                renderMarkdown(aiEl.querySelector('.content'), data.error);
-                                aiEl.querySelector('.content').style.color = 'var(--color-danger)';
+                                renderError(aiEl.querySelector('.content'), data.error);
                                 return;
                             }
                             if (data.usage) {
@@ -1673,6 +1673,12 @@
         // Replies are Markdown. Sanitize the HTML before inserting it.
         function renderMarkdown(el, text) {
             el.innerHTML = DOMPurify.sanitize(marked.parse(text), PURIFY_CONFIG);
+        }
+
+        // Errors are plain text: only `backtick` spans (command hints) are shown as code.
+        function renderError(el, text) {
+            el.innerHTML = escapeHtml(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+            el.style.color = 'var(--color-danger)';
         }
 
         // Run once per finished reply, not per chunk: language detection takes ~50 ms on long code.
