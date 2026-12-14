@@ -20,9 +20,11 @@ services:
     restart: always
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
+      # Local single-user setup: no login. Ports below are bound to this machine only.
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
-      - "6006:6006"
-      - "4317:4317"
+      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:4317:4317"
     volumes:
       - phoenix_data:/mnt/data
 
