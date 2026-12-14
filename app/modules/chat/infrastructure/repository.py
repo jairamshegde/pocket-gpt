@@ -10,7 +10,16 @@ def _to_session(orm: ChatSessionORM) -> ChatSession:
 
 
 def _to_message(orm: ChatMessageORM) -> ChatMessage:
-    return ChatMessage(id=orm.id, session_id=orm.session_id, role=orm.role, content=orm.content, created_at=orm.created_at, token_input=orm.token_input, token_output=orm.token_output, token_total=orm.token_total)
+    return ChatMessage(
+        id=orm.id,
+        session_id=orm.session_id,
+        role=orm.role,
+        content=orm.content,
+        created_at=orm.created_at,
+        token_input=orm.token_input,
+        token_output=orm.token_output,
+        token_total=orm.token_total,
+    )
 
 
 class ChatRepository:
@@ -31,8 +40,23 @@ class ChatRepository:
         orm = result.scalar_one_or_none()
         return _to_session(orm) if orm else None
 
-    async def add_message(self, session_id: str, role: str, content: str, token_input: int | None = None, token_output: int | None = None, token_total: int | None = None) -> ChatMessage:
-        orm = ChatMessageORM(session_id=session_id, role=role, content=content, token_input=token_input, token_output=token_output, token_total=token_total)
+    async def add_message(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        token_input: int | None = None,
+        token_output: int | None = None,
+        token_total: int | None = None,
+    ) -> ChatMessage:
+        orm = ChatMessageORM(
+            session_id=session_id,
+            role=role,
+            content=content,
+            token_input=token_input,
+            token_output=token_output,
+            token_total=token_total,
+        )
         self.db.add(orm)
         await self.db.commit()
         await self.db.refresh(orm)
@@ -53,7 +77,9 @@ class ChatRepository:
         await self.db.commit()
 
     async def delete_session(self, session_id: str) -> None:
-        await self.db.execute(sql_delete(ChatMessageORM).where(ChatMessageORM.session_id == session_id))
+        await self.db.execute(
+            sql_delete(ChatMessageORM).where(ChatMessageORM.session_id == session_id)
+        )
         await self.db.execute(sql_delete(ChatSessionORM).where(ChatSessionORM.id == session_id))
         await self.db.commit()
 

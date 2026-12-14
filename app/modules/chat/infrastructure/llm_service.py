@@ -10,12 +10,15 @@ from app.core.settings_store import load_settings
 
 TITLE_PROMPT = {
     "role": "user",
-    "content": "Summarize this conversation topic in 3 to 5 words. Reply with only the title, nothing else.",
+    "content": (
+        "Summarize this conversation topic in 3 to 5 words. "
+        "Reply with only the title, nothing else."
+    ),
 }
 
 
 def _start_llm_span(provider: str):
-    """Open an LLM span. Errors are recorded by the caller, so a Stop is not marked as an error."""
+    """Open an LLM span. The caller records errors, so a Stop is not marked as an error."""
     return tracer.start_as_current_span(
         f"{provider}.chat", record_exception=False, set_status_on_exception=False
     )
@@ -88,7 +91,9 @@ class OllamaLLMService:
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, model, prompt_messages)
             try:
-                response = await asyncio.to_thread(lambda: ollama.chat(model=model, messages=prompt_messages))
+                response = await asyncio.to_thread(
+                    ollama.chat, model=model, messages=prompt_messages
+                )
             except Exception as exc:
                 _set_error(span, exc)
                 raise
@@ -165,13 +170,17 @@ class AnthropicLLMService:
 
 def get_llm_service():
     cfg = load_settings()["system"]
-    if cfg["anthropic"]["enabled"]:
-        return AnthropicLLMService(cfg["anthropic"]["api_key"], cfg["anthropic"]["model"])
-    if cfg["openai"]["enabled"]:
-        return OpenAILLMService(cfg["openai"]["api_key"], cfg["openai"]["base_url"], cfg["openai"]["model"])
+    anthropic, openai = cfg["anthropic"], cfg["openai"]
+    if anthropic["enabled"]:
+        return AnthropicLLMService(anthropic["api_key"], anthropic["model"])
+    if openai["enabled"]:
+        return OpenAILLMService(openai["api_key"], openai["base_url"], openai["model"])
     for p in cfg.get("custom_providers", []):
         if p.get("enabled"):
-            return OpenAILLMService(p["api_key"], p["base_url"], p["model"], provider=p.get("name") or "custom")
+            name = p.get("name") or "custom"
+            return OpenAILLMService(p["api_key"], p["base_url"], p["model"], provider=name)
     if cfg["ollama"]["enabled"]:
         return OllamaLLMService()
-    raise RuntimeError("No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings.")
+    raise RuntimeError(
+        "No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings."
+    )

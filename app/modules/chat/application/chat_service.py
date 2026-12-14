@@ -99,16 +99,16 @@ class ChatService:
                 accumulated.append(content)
                 yield json.dumps({"content": content}) + "\n"
 
-        usage = getattr(self.llm_svc, "last_usage", None)
+        usage = getattr(self.llm_svc, "last_usage", None) or {}
         if usage:
             yield json.dumps({"usage": usage}) + "\n"
 
         assistant_content = "".join(accumulated)
         await self.repo.add_message(
             session_id, "assistant", assistant_content,
-            token_input=usage.get("input") if usage else None,
-            token_output=usage.get("output") if usage else None,
-            token_total=usage.get("total") if usage else None,
+            token_input=usage.get("input"),
+            token_output=usage.get("output"),
+            token_total=usage.get("total"),
         )
         result["messages"] = llm_messages + [{"role": "assistant", "content": assistant_content}]
 

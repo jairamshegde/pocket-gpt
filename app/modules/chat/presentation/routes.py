@@ -94,9 +94,13 @@ async def chat(
                         break
                     yield chunk
             if result.get("is_first_exchange") and result.get("messages"):
-                background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
+                background_tasks.add_task(
+                    _title_background, session_id, result["messages"], request.model
+                )
         except Exception as exc:
-            logger.exception("chat stream failed", extra={"event": "chat_error", "session_id": session_id})
+            logger.exception(
+                "chat stream failed", extra={"event": "chat_error", "session_id": session_id}
+            )
             yield json.dumps({"error": str(exc)}) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
@@ -105,4 +109,6 @@ async def chat(
 @router.get("/sessions/{session_id}/messages", response_model=MessageListResponse)
 async def get_messages(session_id: str, service: ChatService = Depends(get_chat_service)):
     messages = await service.get_messages(session_id)
-    return MessageListResponse(messages=[MessageSchema(role=m.role, content=m.content, token_input=m.token_input, token_output=m.token_output, token_total=m.token_total) for m in messages])
+    return MessageListResponse(
+        messages=[MessageSchema.model_validate(m, from_attributes=True) for m in messages]
+    )
