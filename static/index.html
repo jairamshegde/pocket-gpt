@@ -1562,6 +1562,13 @@
             toggleGenerating(true);
             currentAbortController = new AbortController();
             let aiEl = null;
+            let aiContent = '';
+            let frame = 0;  // pending redraw: at most one per screen frame, not one per chunk
+            const renderReply = () => {
+                frame = 0;
+                renderMarkdown(aiEl.querySelector('.content'), aiContent);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            };
 
             try {
                 const response = await fetch('/api/sessions/' + sessionId + '/chat', {
@@ -1579,7 +1586,6 @@
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 aiEl = addMessage('assistant', '');
-                let aiContent = '';
 
                 while (true) {
                     const { done, value } = await reader.read();
@@ -1589,6 +1595,8 @@
                         try {
                             const data = JSON.parse(line);
                             if (data.error) {
+                                cancelAnimationFrame(frame);
+                                frame = 0;
                                 renderMarkdown(aiEl.querySelector('.content'), data.error);
                                 aiEl.querySelector('.content').style.color = 'var(--color-danger)';
                                 return;
@@ -1602,8 +1610,7 @@
                                 continue;
                             }
                             aiContent += data.content;
-                            renderMarkdown(aiEl.querySelector('.content'), aiContent);
-                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                            if (!frame) frame = requestAnimationFrame(renderReply);
                         } catch (e) {
                             console.error('chunk parse error', e);
                         }
@@ -1628,7 +1635,14 @@
                     addMessage('assistant', 'Sorry, something went wrong.');
                 }
             } finally {
-                if (aiEl) highlightCode(aiEl.querySelector('.content'));  // also after Stop
+                if (aiEl) {
+                    // Draw the last chunks now (also after Stop), then highlight once.
+                    if (frame) {
+                        cancelAnimationFrame(frame);
+                        renderReply();
+                    }
+                    highlightCode(aiEl.querySelector('.content'));
+                }
                 toggleGenerating(false);
                 currentAbortController = null;
             }
