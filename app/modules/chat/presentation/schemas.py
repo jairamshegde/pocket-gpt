@@ -1,6 +1,4 @@
-from typing import Optional
 from pydantic import BaseModel
-from app.core.config import settings
 
 
 class SessionResponse(BaseModel):
@@ -10,15 +8,14 @@ class SessionResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     content: str
-    model: Optional[str] = settings.default_model
 
 
 class MessageSchema(BaseModel):
     role: str
     content: str
-    token_input: Optional[int] = None
-    token_output: Optional[int] = None
-    token_total: Optional[int] = None
+    token_input: int | None = None
+    token_output: int | None = None
+    token_total: int | None = None
 
 
 class MessageListResponse(BaseModel):

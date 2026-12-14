@@ -31,7 +31,7 @@ def test_log_line_outside_span_has_empty_ids(capsys):
 async def test_llm_call_log_has_no_content(span_exporter, capsys):
     setup_logging()
     svc = ChatService(FakeRepo(), FakeLLM())
-    [_ async for _ in svc.stream_and_save("s1", "secret-text", "m1", {})]
+    [_ async for _ in svc.stream_and_save("s1", "secret-text", {})]
     out = capsys.readouterr().out
 
     (line,) = [l for l in _lines(out) if l.get("event") == "llm_call"]
@@ -54,3 +54,19 @@ def test_http_request_logged(capsys):
     assert line["path"] == "/static/index.html"
     assert line["status"] == 200
     assert "latency_ms" in line
+
+
+def test_chat_stream_error_is_logged(capsys):
+    from app.main import app
+    from app.modules.chat.presentation.routes import get_llm_chat_service
+
+    app.dependency_overrides[get_llm_chat_service] = lambda: ChatService(FakeRepo(), FakeLLM(fail=True))
+    try:
+        setup_logging()
+        body = TestClient(app).post("/api/sessions/s1/chat", json={"content": "hi"}).text
+    finally:
+        app.dependency_overrides.clear()
+    assert '"error": "llm down"' in body
+    (line,) = [l for l in _lines(capsys.readouterr().out) if l.get("event") == "chat_error"]
+    assert line["session_id"] == "s1"
+    assert "RuntimeError: llm down" in line["exc_info"]

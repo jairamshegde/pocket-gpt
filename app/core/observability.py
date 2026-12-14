@@ -33,7 +33,7 @@ def setup_tracing() -> None:
 
 
 class _TraceIdFilter(logging.Filter):
-    """Add the current trace and span ids to every record, so a log line leads to its Phoenix trace."""
+    """Add the current trace and span ids to each record, so a log line leads to its trace."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         ctx = trace.get_current_span().get_span_context()

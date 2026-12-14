@@ -1,7 +1,8 @@
 import json
+import logging
 from contextlib import aclosing
 
-from fastapi import APIRouter, Depends, Request, BackgroundTasks, HTTPException
+from fastapi import APIRouter, Depends, Request, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +10,6 @@ from app.modules.chat.infrastructure.database import get_db, AsyncSessionLocal
 from app.modules.chat.infrastructure.repository import ChatRepository
 from app.modules.chat.infrastructure.llm_service import get_llm_service
 from app.modules.chat.application.chat_service import ChatService
-from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.presentation.schemas import (
     SessionResponse,
     ChatRequest,
@@ -20,17 +20,24 @@ from app.modules.chat.presentation.schemas import (
 )
 from app.core.config import settings
 
+logger = logging.getLogger("pocket_gpt.chat")
+
 router = APIRouter()
 
 
 def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
+    return ChatService(ChatRepository(db))
+
+
+def get_llm_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
+    """Only the chat route needs an LLM; it fails here if no provider is enabled."""
     return ChatService(ChatRepository(db), get_llm_service())
 
 
-async def _title_background(session_id: str, messages: list[dict], model: str) -> None:
+async def _title_background(session_id: str, messages: list[dict]) -> None:
     async with AsyncSessionLocal() as db:
         svc = ChatService(ChatRepository(db), get_llm_service())
-        await svc.update_session_title(session_id, messages, model)
+        await svc.update_session_title(session_id, messages)
 
 
 @router.get("/profile", response_model=UserProfile)
@@ -44,7 +51,7 @@ async def list_sessions(service: ChatService = Depends(get_chat_service)):
     return [SessionResponse(id=s.id, title=s.title) for s in sessions]
 
 
-@router.post("/sessions", response_model=SessionResponse)
+@router.post("/sessions", response_model=SessionResponse, status_code=201)
 async def create_session(service: ChatService = Depends(get_chat_service)):
     session = await service.create_session()
     return SessionResponse(id=session.id, title=session.title)
@@ -52,11 +59,8 @@ async def create_session(service: ChatService = Depends(get_chat_service)):
 
 @router.get("/sessions/{session_id}", response_model=SessionResponse)
 async def get_session_route(session_id: str, service: ChatService = Depends(get_chat_service)):
-    try:
-        session = await service.get_session(session_id)
-        return SessionResponse(id=session.id, title=session.title)
-    except ChatSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    session = await service.get_session(session_id)
+    return SessionResponse(id=session.id, title=session.title)
 
 
 @router.patch("/sessions/{session_id}", response_model=SessionResponse)
@@ -65,19 +69,13 @@ async def rename_session_route(
     request: RenameSessionRequest,
     service: ChatService = Depends(get_chat_service),
 ):
-    try:
-        await service.rename_session(session_id, request.title)
-        return SessionResponse(id=session_id, title=request.title)
-    except ChatSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    await service.rename_session(session_id, request.title)
+    return SessionResponse(id=session_id, title=request.title)
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def delete_session_route(session_id: str, service: ChatService = Depends(get_chat_service)):
-    try:
-        await service.delete_session(session_id)
-    except ChatSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    await service.delete_session(session_id)
 
 
 @router.post("/sessions/{session_id}/chat")
@@ -86,26 +84,28 @@ async def chat(
     request: ChatRequest,
     raw_request: Request,
     background_tasks: BackgroundTasks,
-    service: ChatService = Depends(get_chat_service),
+    service: ChatService = Depends(get_llm_chat_service),
 ):
-    try:
-        await service.get_session(session_id)
-    except ChatSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    await service.get_session(session_id)
 
     result = {}
 
     async def generate():
         try:
-            stream = service.stream_and_save(session_id, request.content, request.model, result)
+            stream = service.stream_and_save(session_id, request.content, result)
             async with aclosing(stream):
                 async for chunk in stream:
                     if await raw_request.is_disconnected():
                         break
                     yield chunk
             if result.get("is_first_exchange") and result.get("messages"):
-                background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
+                background_tasks.add_task(
+                    _title_background, session_id, result["messages"]
+                )
         except Exception as exc:
+            logger.exception(
+                "chat stream failed", extra={"event": "chat_error", "session_id": session_id}
+            )
             yield json.dumps({"error": str(exc)}) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
@@ -114,4 +114,6 @@ async def chat(
 @router.get("/sessions/{session_id}/messages", response_model=MessageListResponse)
 async def get_messages(session_id: str, service: ChatService = Depends(get_chat_service)):
     messages = await service.get_messages(session_id)
-    return MessageListResponse(messages=[MessageSchema(role=m.role, content=m.content, token_input=m.token_input, token_output=m.token_output, token_total=m.token_total) for m in messages])
+    return MessageListResponse(
+        messages=[MessageSchema.model_validate(m, from_attributes=True) for m in messages]
+    )
