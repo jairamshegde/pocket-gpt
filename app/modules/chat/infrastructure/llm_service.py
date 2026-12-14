@@ -34,6 +34,10 @@ def _set_input(span, provider: str, model: str, messages: list[dict]) -> None:
         span.set_attribute(f"llm.input_messages.{i}.message.content", m["content"])
 
 
+class NoLLMProviderError(RuntimeError):
+    """No provider is enabled in Settings."""
+
+
 @lru_cache(maxsize=8)
 def _ollama_client(base_url: str, timeout: float) -> ollama.Client:
     """One client (one connection pool) per host and timeout, shared across chats."""
@@ -221,6 +225,6 @@ def get_llm_service():
             ollama_cfg["default_model"],
             ollama_cfg["think"],
         )
-    raise RuntimeError(
+    raise NoLLMProviderError(
         "No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings."
     )

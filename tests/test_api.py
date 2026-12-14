@@ -67,3 +67,19 @@ def test_session_routes_work_with_no_llm_provider(monkeypatch):
         app.dependency_overrides.clear()
     assert resp.status_code == 200
     assert resp.json() == [{"id": "s1", "title": "Hi"}]
+
+
+def test_chat_with_no_llm_provider_explains_fix(monkeypatch):
+    from app.core import settings_store
+    from app.modules.chat.infrastructure.database import get_db
+
+    cfg = copy.deepcopy(settings_store.DEFAULTS)
+    cfg["system"]["ollama"]["enabled"] = False
+    monkeypatch.setattr(settings_store, "_cache", cfg)
+    app.dependency_overrides[get_db] = lambda: None
+    try:
+        resp = TestClient(app).post("/api/sessions/s1/chat", json={"content": "hi"})
+    finally:
+        app.dependency_overrides.clear()
+    assert resp.status_code == 503
+    assert "No LLM provider is enabled" in resp.json()["detail"]

@@ -10,6 +10,7 @@ from app.modules.chat.presentation.routes import router as chat_router
 from app.modules.settings.routes import router as settings_router
 from app.modules.chat.infrastructure.database import init_db
 from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
+from app.modules.chat.infrastructure.llm_service import NoLLMProviderError
 from app.core.observability import setup_logging, setup_tracing
 
 logger = logging.getLogger("pocket_gpt.http")
@@ -29,6 +30,11 @@ app = FastAPI(title="Pocket GPT", lifespan=lifespan)
 @app.exception_handler(ChatSessionNotFoundError)
 async def session_not_found(request: Request, exc: ChatSessionNotFoundError):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(NoLLMProviderError)
+async def no_llm_provider(request: Request, exc: NoLLMProviderError):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
 @app.middleware("http")

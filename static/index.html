@@ -1548,7 +1548,11 @@
                     body: JSON.stringify({ content }),
                     signal: currentAbortController.signal,
                 });
-                if (!response.ok) throw new Error('Failed to fetch');
+                if (!response.ok) {
+                    const body = await response.json().catch(() => ({}));
+                    addMessage('assistant', body.detail || 'Sorry, something went wrong.');
+                    return;
+                }
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
