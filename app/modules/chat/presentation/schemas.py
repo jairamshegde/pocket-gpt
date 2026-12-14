@@ -10,7 +10,7 @@ class SessionResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     content: str
-    model: Optional[str] = settings.default_model
+    model: str = settings.default_model
 
 
 class MessageSchema(BaseModel):

@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.modules.chat.presentation.routes import router as chat_router
 from app.modules.settings.routes import router as settings_router
 from app.modules.chat.infrastructure.database import init_db
+from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.core.observability import setup_logging, setup_tracing
 
 logger = logging.getLogger("pocket_gpt.http")
@@ -23,6 +24,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Pocket GPT", lifespan=lifespan)
+
+
+@app.exception_handler(ChatSessionNotFoundError)
+async def session_not_found(request: Request, exc: ChatSessionNotFoundError):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.middleware("http")

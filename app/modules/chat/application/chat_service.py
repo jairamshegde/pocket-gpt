@@ -32,6 +32,7 @@ class ChatService:
         return session
 
     async def get_messages(self, session_id: str) -> list[ChatMessage]:
+        await self.get_session(session_id)
         return await self.repo.get_messages(session_id)
 
     async def stream_and_save(
