@@ -139,3 +139,26 @@ async def test_ollama_missing_model_explains_fix(monkeypatch):
     assert "ollama pull gemma3:1b-it-fp16" in msg
     assert "Settings" in msg
     assert isinstance(err.value.__cause__, llm_service.ollama.ResponseError)  # original kept for logs
+
+
+async def _ollama_error(monkeypatch, error: str, status: int) -> Exception:
+    def fake_chat(model, messages, stream, think):
+        raise llm_service.ollama.ResponseError(error, status)
+
+    svc = _ollama(monkeypatch, fake_chat)
+    with pytest.raises(Exception) as err:
+        await _collect(svc.stream_chat(MESSAGES))
+    return err.value
+
+
+async def test_ollama_other_404_is_not_called_missing_model(monkeypatch):
+    """A wrong base_url path also returns 404; that is not a missing model."""
+    err = await _ollama_error(monkeypatch, "404 page not found", 404)
+    assert isinstance(err, llm_service.ollama.ResponseError)
+
+
+async def test_ollama_no_thinking_support_points_to_toggle(monkeypatch):
+    err = await _ollama_error(monkeypatch, '"m1" does not support thinking', 400)
+    assert "'m1' does not support thinking" in str(err)
+    assert "Settings > Ollama > Thinking" in str(err)
+    assert isinstance(err.__cause__, llm_service.ollama.ResponseError)

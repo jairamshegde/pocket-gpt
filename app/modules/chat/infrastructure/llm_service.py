@@ -34,13 +34,22 @@ def _set_input(span, provider: str, model: str, messages: list[dict]) -> None:
 
 
 def _explain_ollama_error(exc: Exception, model: str) -> Exception:
-    """Turn Ollama's bare "model not found" 404 into a message that says how to fix it."""
-    if not (isinstance(exc, ollama.ResponseError) and exc.status_code == 404):
+    """Turn Ollama's bare model errors into messages that say how to fix them."""
+    if not isinstance(exc, ollama.ResponseError):
         return exc
-    err = RuntimeError(
-        f"Ollama model '{model}' is not installed. Run `ollama pull {model}`, "
-        "or set an installed model (see `ollama list`) in Settings > Ollama > Default Model."
-    )
+    if exc.status_code == 404 and f"'{model}' not found" in exc.error:
+        message = (
+            f"Ollama model '{model}' is not installed. Run `ollama pull {model}`, "
+            "or set an installed model (see `ollama list`) in Settings > Ollama > Default Model."
+        )
+    elif exc.status_code == 400 and "does not support thinking" in exc.error:
+        message = (
+            f"Ollama model '{model}' does not support thinking. Turn off "
+            "Settings > Ollama > Thinking, or choose a thinking model."
+        )
+    else:
+        return exc  # e.g. a 404 from a wrong base_url path: keep Ollama's own message
+    err = RuntimeError(message)
     err.__cause__ = exc
     return err
 
@@ -108,7 +117,7 @@ class OllamaLLMService:
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, self.model, prompt_messages)
             try:
-                # Never think for titles: the UI refreshes the title only once, 2.5 s after the reply
+                # No thinking for titles: the UI fetches the title once, 2.5 s after the reply
                 response = await asyncio.to_thread(
                     self._client.chat, model=self.model, messages=prompt_messages, think=False
                 )
