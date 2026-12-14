@@ -1,4 +1,5 @@
 import json
+import logging
 from contextlib import aclosing
 
 from fastapi import APIRouter, Depends, Request, BackgroundTasks, HTTPException
@@ -19,6 +20,8 @@ from app.modules.chat.presentation.schemas import (
     RenameSessionRequest,
 )
 from app.core.config import settings
+
+logger = logging.getLogger("pocket_gpt.chat")
 
 router = APIRouter()
 
@@ -106,6 +109,7 @@ async def chat(
             if result.get("is_first_exchange") and result.get("messages"):
                 background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
         except Exception as exc:
+            logger.exception("chat stream failed", extra={"event": "chat_error", "session_id": session_id})
             yield json.dumps({"error": str(exc)}) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
