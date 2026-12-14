@@ -1,4 +1,5 @@
 import json
+from contextlib import aclosing
 
 from fastapi import APIRouter, Depends, Request, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
@@ -96,10 +97,12 @@ async def chat(
 
     async def generate():
         try:
-            async for chunk in service.stream_and_save(session_id, request.content, request.model, result):
-                if await raw_request.is_disconnected():
-                    break
-                yield chunk
+            stream = service.stream_and_save(session_id, request.content, request.model, result)
+            async with aclosing(stream):
+                async for chunk in stream:
+                    if await raw_request.is_disconnected():
+                        break
+                    yield chunk
             if result.get("is_first_exchange") and result.get("messages"):
                 background_tasks.add_task(_title_background, session_id, result["messages"], request.model)
         except Exception as exc:
