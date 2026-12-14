@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 import uuid
 from contextlib import aclosing
 from typing import AsyncGenerator
@@ -10,6 +12,8 @@ from app.core.config import DEFAULT_USER_ID
 from app.core.settings_store import load_settings
 from app.core.observability import tracer
 from opentelemetry.trace import Status, StatusCode
+
+logger = logging.getLogger("pocket_gpt.chat")
 
 
 class ChatService:
@@ -42,12 +46,15 @@ class ChatService:
             span.set_attribute("llm.model_name", getattr(self.llm_svc, "model", None) or model)
             span.set_attribute("stream.stopped", False)
             accumulated: list[str] = []
+            start = time.perf_counter()
+            stopped = False
             try:
                 inner = self._stream_and_save(session_id, user_content, model, result, accumulated)
                 async with aclosing(inner):
                     async for chunk in inner:
                         yield chunk
             except GeneratorExit:
+                stopped = True
                 span.set_attribute("stream.stopped", True)
                 raise
             except Exception as exc:
@@ -56,6 +63,21 @@ class ChatService:
                 raise
             finally:
                 span.set_attribute("output.value", "".join(accumulated))
+                usage = getattr(self.llm_svc, "last_usage", None) or {}
+                logger.info(
+                    "llm call finished",
+                    extra={
+                        "event": "llm_call",
+                        "session_id": session_id,
+                        "provider": getattr(self.llm_svc, "provider", "unknown"),
+                        "model": getattr(self.llm_svc, "model", None) or model,
+                        "tokens_input": usage.get("input"),
+                        "tokens_output": usage.get("output"),
+                        "tokens_total": usage.get("total"),
+                        "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+                        "stopped": stopped,
+                    },
+                )
 
     async def _stream_and_save(
         self, session_id: str, user_content: str, model: str, result: dict, accumulated: list[str]
