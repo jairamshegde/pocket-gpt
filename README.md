@@ -43,6 +43,26 @@ Keys you enter in Settings are saved to `settings.json` on your machine (gitigno
 
 The server has no login. Keep it bound to `127.0.0.1` and don't expose the port to a network you don't trust.
 
+## Observability
+
+Every chat is traced with [Arize Phoenix](https://github.com/Arize-ai/phoenix), which `docker compose up -d` starts alongside Postgres. Open http://localhost:6006 and pick the `pocket-gpt` project.
+
+Each message you send becomes one trace:
+
+```
+chat_turn                 session id, your message, the reply, provider, model
+└── ollama.chat           (or ChatCompletion / messages.stream for OpenAI / Anthropic)
+                          full prompt, reply, token counts, latency, errors
+```
+
+Title generation shows up as its own `generate_title` trace. If you press Stop, the trace is marked `stream.stopped = true`.
+
+The server also writes JSON logs to stdout, one line per HTTP request and per LLM call (provider, model, tokens, latency). Each line carries a `trace_id`; paste it into Phoenix's search to jump to the matching trace. Logs never contain message text or API keys.
+
+The app keeps working if Phoenix is not running; spans are just dropped. To send them elsewhere, set `PHOENIX_COLLECTOR_ENDPOINT` (default `http://localhost:6006/v1/traces`).
+
+<!-- screenshot: Phoenix trace view -->
+
 ## Tests
 
 ```bash
