@@ -37,14 +37,16 @@ class ChatService:
     async def stream_and_save(
         self, session_id: str, user_content: str, model: str, result: dict
     ) -> AsyncGenerator[str, None]:
+        provider = getattr(self.llm_svc, "provider", "unknown")
+        model_name = getattr(self.llm_svc, "model", None) or model
         with tracer.start_as_current_span(
             "chat_turn", record_exception=False, set_status_on_exception=False
         ) as span:
             span.set_attribute("openinference.span.kind", "CHAIN")
             span.set_attribute("session.id", session_id)
             span.set_attribute("input.value", user_content)
-            span.set_attribute("llm.provider", getattr(self.llm_svc, "provider", "unknown"))
-            span.set_attribute("llm.model_name", getattr(self.llm_svc, "model", None) or model)
+            span.set_attribute("llm.provider", provider)
+            span.set_attribute("llm.model_name", model_name)
             span.set_attribute("stream.stopped", False)
             accumulated: list[str] = []
             start = time.perf_counter()
@@ -70,8 +72,8 @@ class ChatService:
                     extra={
                         "event": "llm_call",
                         "session_id": session_id,
-                        "provider": getattr(self.llm_svc, "provider", "unknown"),
-                        "model": getattr(self.llm_svc, "model", None) or model,
+                        "provider": provider,
+                        "model": model_name,
                         "tokens_input": usage.get("input"),
                         "tokens_output": usage.get("output"),
                         "tokens_total": usage.get("total"),
