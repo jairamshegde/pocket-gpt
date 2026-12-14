@@ -109,7 +109,7 @@ async def test_stop_closes_inner_llm_span_cleanly(span_exporter, caplog, monkeyp
         yield {"message": {"content": "a"}}
         yield {"message": {"content": "b"}, "done": True, "prompt_eval_count": 1, "eval_count": 1}
 
-    ollama_svc = llm_service.OllamaLLMService("http://localhost:11434", 120)
+    ollama_svc = llm_service.OllamaLLMService("http://localhost:11434", 120, "m1")
     monkeypatch.setattr(ollama_svc._client, "chat", fake_chat)
     caplog.set_level(logging.ERROR)
     gen = ChatService(FakeRepo(), ollama_svc).stream_and_save("s1", "hi", "m1", {})

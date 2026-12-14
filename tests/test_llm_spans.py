@@ -3,6 +3,7 @@ import copy
 import pytest
 from opentelemetry.trace import StatusCode
 
+from app.core import settings_store
 from app.modules.chat.infrastructure import llm_service
 from app.modules.chat.infrastructure.llm_service import OllamaLLMService, OpenAILLMService
 
@@ -10,7 +11,7 @@ MESSAGES = [{"role": "user", "content": "hello"}]
 
 
 def _ollama(monkeypatch, fake_chat) -> OllamaLLMService:
-    svc = OllamaLLMService("http://localhost:11434", 120)
+    svc = OllamaLLMService("http://localhost:11434", 120, "m1")
     monkeypatch.setattr(svc._client, "chat", fake_chat)
     return svc
 
@@ -64,9 +65,9 @@ async def test_ollama_title_emits_llm_span(span_exporter, monkeypatch):
 
 
 def test_services_expose_provider_and_model():
-    ollama_svc = OllamaLLMService("http://localhost:11434", 120)
+    ollama_svc = OllamaLLMService("http://localhost:11434", 120, "m1")
     assert ollama_svc.provider == "ollama"
-    assert ollama_svc.model is None
+    assert ollama_svc.model == "m1"
     svc = OpenAILLMService("k", "http://x", "m")
     assert svc.provider == "openai"
     assert svc.model == "m"
@@ -84,3 +85,19 @@ def test_ollama_uses_base_url_and_timeout_from_settings(monkeypatch):
     http = llm_service.get_llm_service()._client._client
     assert str(http.base_url) == "http://gpu-box:11434"
     assert http.timeout.read == 7
+
+
+async def test_ollama_chats_with_model_from_settings(monkeypatch):
+    cfg = copy.deepcopy(settings_store.DEFAULTS)
+    cfg["system"]["ollama"]["default_model"] = "qwen3.5:4b-mlx"
+    monkeypatch.setattr(llm_service, "load_settings", lambda: cfg)
+    asked = []
+
+    def fake_chat(model, messages, stream):
+        asked.append(model)
+        yield {"message": {"content": "ok"}, "done": True}
+
+    svc = llm_service.get_llm_service()
+    monkeypatch.setattr(svc._client, "chat", fake_chat)
+    await _collect(svc.stream_chat(MESSAGES, "gemma3:1b-it-fp16"))
+    assert asked == ["qwen3.5:4b-mlx"]

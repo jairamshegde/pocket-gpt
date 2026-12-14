@@ -40,10 +40,10 @@ def _set_error(span, exc: Exception) -> None:
 
 class OllamaLLMService:
     provider = "ollama"
-    model = None  # Ollama uses the model the request asks for
 
-    def __init__(self, base_url: str, timeout: float):
+    def __init__(self, base_url: str, timeout: float, model: str):
         self._client = ollama.Client(host=base_url, timeout=timeout)
+        self.model = model
         self.last_usage: dict | None = None
 
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
@@ -54,7 +54,7 @@ class OllamaLLMService:
 
         def _sync_stream():
             try:
-                for chunk in self._client.chat(model=model, messages=messages, stream=True):
+                for chunk in self._client.chat(model=self.model, messages=messages, stream=True):
                     loop.call_soon_threadsafe(queue.put_nowait, chunk["message"]["content"])
                     if chunk.get("done"):
                         inp = chunk.get("prompt_eval_count", 0)
@@ -66,7 +66,7 @@ class OllamaLLMService:
                 loop.call_soon_threadsafe(queue.put_nowait, done)
 
         with _start_llm_span(self.provider) as span:
-            _set_input(span, self.provider, model, messages)
+            _set_input(span, self.provider, self.model, messages)
             threading.Thread(target=_sync_stream, daemon=True).start()
             output = []
             while True:
@@ -90,10 +90,10 @@ class OllamaLLMService:
     async def generate_title(self, messages: list[dict], model: str) -> str:
         prompt_messages = messages + [TITLE_PROMPT]
         with _start_llm_span(self.provider) as span:
-            _set_input(span, self.provider, model, prompt_messages)
+            _set_input(span, self.provider, self.model, prompt_messages)
             try:
                 response = await asyncio.to_thread(
-                    self._client.chat, model=model, messages=prompt_messages
+                    self._client.chat, model=self.model, messages=prompt_messages
                 )
             except Exception as exc:
                 _set_error(span, exc)
@@ -181,7 +181,10 @@ def get_llm_service():
             name = p.get("name") or "custom"
             return OpenAILLMService(p["api_key"], p["base_url"], p["model"], provider=name)
     if cfg["ollama"]["enabled"]:
-        return OllamaLLMService(cfg["ollama"]["base_url"], cfg["ollama"]["timeout"])
+        ollama_cfg = cfg["ollama"]
+        return OllamaLLMService(
+            ollama_cfg["base_url"], ollama_cfg["timeout"], ollama_cfg["default_model"]
+        )
     raise RuntimeError(
         "No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings."
     )
