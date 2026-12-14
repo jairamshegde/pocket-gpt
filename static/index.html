@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pocket GPT</title>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/vendor/hljs-github.min.css" id="hljs-light">
+    <link rel="stylesheet" href="/static/vendor/hljs-github-dark.min.css" id="hljs-dark">
+    <script src="/static/vendor/marked.umd.js"></script>
+    <script src="/static/vendor/purify.min.js"></script>
+    <script src="/static/vendor/highlight.min.js"></script>
     <style>
         :root {
             --color-text: #1E2428;
@@ -498,6 +503,20 @@
 
         .content a:hover {
             text-decoration: underline;
+        }
+
+        .content table {
+            display: block;
+            overflow-x: auto;
+            border-collapse: collapse;
+            margin: 0.9rem 0;
+        }
+
+        .content th,
+        .content td {
+            border: 1px solid var(--color-border);
+            padding: 0.4rem 0.7rem;
+            text-align: left;
         }
 
         .content blockquote {
@@ -1254,6 +1273,8 @@
 
         function setTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
+            document.getElementById('hljs-light').disabled = theme === 'dark';
+            document.getElementById('hljs-dark').disabled = theme !== 'dark';
             localStorage.setItem('theme', theme);
             themeToggleBtn.lastChild && (themeToggleBtn.lastChild.textContent = theme === 'dark' ? ' Light Theme' : ' Dark Theme');
         }
@@ -1540,6 +1561,7 @@
             addMessage('user', content);
             toggleGenerating(true);
             currentAbortController = new AbortController();
+            let aiEl = null;
 
             try {
                 const response = await fetch('/api/sessions/' + sessionId + '/chat', {
@@ -1556,7 +1578,7 @@
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
-                const aiEl = addMessage('assistant', '');
+                aiEl = addMessage('assistant', '');
                 let aiContent = '';
 
                 while (true) {
@@ -1567,7 +1589,7 @@
                         try {
                             const data = JSON.parse(line);
                             if (data.error) {
-                                aiEl.querySelector('.content').innerText = data.error;
+                                renderMarkdown(aiEl.querySelector('.content'), data.error);
                                 aiEl.querySelector('.content').style.color = 'var(--color-danger)';
                                 return;
                             }
@@ -1580,7 +1602,7 @@
                                 continue;
                             }
                             aiContent += data.content;
-                            aiEl.querySelector('.content').innerText = aiContent;
+                            renderMarkdown(aiEl.querySelector('.content'), aiContent);
                             chatContainer.scrollTop = chatContainer.scrollHeight;
                         } catch (e) {
                             console.error('chunk parse error', e);
@@ -1606,9 +1628,20 @@
                     addMessage('assistant', 'Sorry, something went wrong.');
                 }
             } finally {
+                if (aiEl) highlightCode(aiEl.querySelector('.content'));  // also after Stop
                 toggleGenerating(false);
                 currentAbortController = null;
             }
+        }
+
+        // Replies are Markdown. Sanitize the HTML before inserting it, so a reply cannot run scripts.
+        function renderMarkdown(el, text) {
+            el.innerHTML = DOMPurify.sanitize(marked.parse(text));
+        }
+
+        // Run once per finished reply, not per chunk: language detection takes ~50 ms on long code.
+        function highlightCode(el) {
+            el.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
         }
 
         function addMessage(role, content) {
@@ -1621,7 +1654,12 @@
             avatar.innerText = role === 'user' ? 'U' : 'AI';
             const contentDiv = document.createElement('div');
             contentDiv.className = 'content';
-            contentDiv.innerText = content;
+            if (role === 'assistant') {
+                renderMarkdown(contentDiv, content);
+                highlightCode(contentDiv);
+            } else {
+                contentDiv.innerText = content;
+            }
             const body = document.createElement('div');
             body.style.cssText = 'display:flex;flex-direction:column;min-width:0;flex:1';
             body.appendChild(contentDiv);
