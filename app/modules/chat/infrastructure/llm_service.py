@@ -42,7 +42,8 @@ class OllamaLLMService:
     provider = "ollama"
     model = None  # Ollama uses the model the request asks for
 
-    def __init__(self):
+    def __init__(self, base_url: str, timeout: float):
+        self._client = ollama.Client(host=base_url, timeout=timeout)
         self.last_usage: dict | None = None
 
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
@@ -53,7 +54,7 @@ class OllamaLLMService:
 
         def _sync_stream():
             try:
-                for chunk in ollama.chat(model=model, messages=messages, stream=True):
+                for chunk in self._client.chat(model=model, messages=messages, stream=True):
                     loop.call_soon_threadsafe(queue.put_nowait, chunk["message"]["content"])
                     if chunk.get("done"):
                         inp = chunk.get("prompt_eval_count", 0)
@@ -92,7 +93,7 @@ class OllamaLLMService:
             _set_input(span, self.provider, model, prompt_messages)
             try:
                 response = await asyncio.to_thread(
-                    ollama.chat, model=model, messages=prompt_messages
+                    self._client.chat, model=model, messages=prompt_messages
                 )
             except Exception as exc:
                 _set_error(span, exc)
@@ -180,7 +181,7 @@ def get_llm_service():
             name = p.get("name") or "custom"
             return OpenAILLMService(p["api_key"], p["base_url"], p["model"], provider=name)
     if cfg["ollama"]["enabled"]:
-        return OllamaLLMService()
+        return OllamaLLMService(cfg["ollama"]["base_url"], cfg["ollama"]["timeout"])
     raise RuntimeError(
         "No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings."
     )
