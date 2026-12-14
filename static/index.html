@@ -1670,6 +1670,14 @@
             FORBID_ATTR: ['style'],
         };
 
+        // Links open in a new tab, so clicking one does not leave the chat or cut off a reply.
+        DOMPurify.addHook('afterSanitizeAttributes', node => {
+            if (node.tagName === 'A') {
+                node.setAttribute('target', '_blank');
+                node.setAttribute('rel', 'noopener noreferrer');
+            }
+        });
+
         // Replies are Markdown. Sanitize the HTML before inserting it.
         function renderMarkdown(el, text) {
             el.innerHTML = DOMPurify.sanitize(marked.parse(text), PURIFY_CONFIG);
