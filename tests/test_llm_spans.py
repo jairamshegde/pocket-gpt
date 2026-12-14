@@ -104,7 +104,7 @@ async def test_ollama_chats_with_model_from_settings(monkeypatch):
 
 
 @pytest.mark.parametrize("think", [None, True])
-async def test_ollama_think_setting_reaches_chat_and_title(monkeypatch, think):
+async def test_ollama_think_setting_reaches_chat_not_title(monkeypatch, think):
     cfg = copy.deepcopy(settings_store.DEFAULTS)
     if think is not None:
         cfg["system"]["ollama"]["think"] = think
@@ -121,7 +121,8 @@ async def test_ollama_think_setting_reaches_chat_and_title(monkeypatch, think):
     monkeypatch.setattr(svc._client, "chat", fake_chat)
     await _collect(svc.stream_chat(MESSAGES))
     await svc.generate_title(MESSAGES)
-    assert asked == [bool(think)] * 2  # off unless the setting turns it on
+    # chat follows the setting (off by default); the title never thinks, so it shows fast
+    assert asked == [bool(think), False]
 
 
 async def test_ollama_missing_model_explains_fix(monkeypatch):

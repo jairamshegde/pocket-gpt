@@ -108,8 +108,9 @@ class OllamaLLMService:
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, self.model, prompt_messages)
             try:
+                # Never think for titles: the UI refreshes the title only once, 2.5 s after the reply
                 response = await asyncio.to_thread(
-                    self._client.chat, model=self.model, messages=prompt_messages, think=self.think
+                    self._client.chat, model=self.model, messages=prompt_messages, think=False
                 )
             except Exception as exc:
                 _set_error(span, exc)
