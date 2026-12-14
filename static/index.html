@@ -1690,8 +1690,9 @@
         }
 
         // Run once per finished reply, not per chunk: language detection takes ~50 ms on long code.
+        // Each block gets its own task, so opening a session with a lot of code does not freeze the page.
         function highlightCode(el) {
-            el.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+            el.querySelectorAll('pre code').forEach(block => setTimeout(() => hljs.highlightElement(block)));
         }
 
         function addMessage(role, content) {
