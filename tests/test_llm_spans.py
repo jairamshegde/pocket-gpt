@@ -11,7 +11,7 @@ MESSAGES = [{"role": "user", "content": "hello"}]
 
 
 def _ollama(monkeypatch, fake_chat) -> OllamaLLMService:
-    svc = OllamaLLMService("http://localhost:11434", 120, "m1")
+    svc = OllamaLLMService("http://localhost:11434", 120, "m1", False)
     monkeypatch.setattr(svc._client, "chat", fake_chat)
     return svc
 
@@ -21,7 +21,7 @@ async def _collect(gen):
 
 
 async def test_ollama_stream_emits_llm_span(span_exporter, monkeypatch):
-    def fake_chat(model, messages, stream):
+    def fake_chat(model, messages, stream, think):
         yield {"message": {"content": "Hi"}}
         yield {"message": {"content": "!"}, "done": True, "prompt_eval_count": 3, "eval_count": 2}
 
@@ -43,7 +43,7 @@ async def test_ollama_stream_emits_llm_span(span_exporter, monkeypatch):
 
 
 async def test_ollama_error_marks_span(span_exporter, monkeypatch):
-    def fake_chat(model, messages, stream):
+    def fake_chat(model, messages, stream, think):
         raise RuntimeError("down")
         yield  # pragma: no cover
 
@@ -55,7 +55,7 @@ async def test_ollama_error_marks_span(span_exporter, monkeypatch):
 
 
 async def test_ollama_title_emits_llm_span(span_exporter, monkeypatch):
-    svc = _ollama(monkeypatch, lambda model, messages: {"message": {"content": " Greeting chat "}})
+    svc = _ollama(monkeypatch, lambda model, messages, think: {"message": {"content": " Greeting chat "}})
     title = await svc.generate_title(MESSAGES, "m1")
 
     assert title == "Greeting chat"
@@ -65,7 +65,7 @@ async def test_ollama_title_emits_llm_span(span_exporter, monkeypatch):
 
 
 def test_services_expose_provider_and_model():
-    ollama_svc = OllamaLLMService("http://localhost:11434", 120, "m1")
+    ollama_svc = OllamaLLMService("http://localhost:11434", 120, "m1", False)
     assert ollama_svc.provider == "ollama"
     assert ollama_svc.model == "m1"
     svc = OpenAILLMService("k", "http://x", "m")
@@ -93,7 +93,7 @@ async def test_ollama_chats_with_model_from_settings(monkeypatch):
     monkeypatch.setattr(llm_service, "load_settings", lambda: cfg)
     asked = []
 
-    def fake_chat(model, messages, stream):
+    def fake_chat(model, messages, stream, think):
         asked.append(model)
         yield {"message": {"content": "ok"}, "done": True}
 
@@ -101,3 +101,24 @@ async def test_ollama_chats_with_model_from_settings(monkeypatch):
     monkeypatch.setattr(svc._client, "chat", fake_chat)
     await _collect(svc.stream_chat(MESSAGES, "gemma3:1b-it-fp16"))
     assert asked == ["qwen3.5:4b-mlx"]
+
+
+@pytest.mark.parametrize("think", [None, True])
+async def test_ollama_think_setting_reaches_chat_and_title(monkeypatch, think):
+    cfg = copy.deepcopy(settings_store.DEFAULTS)
+    if think is not None:
+        cfg["system"]["ollama"]["think"] = think
+    monkeypatch.setattr(llm_service, "load_settings", lambda: cfg)
+    asked = []
+
+    def fake_chat(model, messages, think, stream=False):
+        asked.append(think)
+        if stream:
+            return iter([{"message": {"content": "ok"}, "done": True}])
+        return {"message": {"content": "Title"}}
+
+    svc = llm_service.get_llm_service()
+    monkeypatch.setattr(svc._client, "chat", fake_chat)
+    await _collect(svc.stream_chat(MESSAGES, "m1"))
+    await svc.generate_title(MESSAGES, "m1")
+    assert asked == [bool(think)] * 2  # off unless the setting turns it on

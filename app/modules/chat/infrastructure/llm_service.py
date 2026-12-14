@@ -41,9 +41,10 @@ def _set_error(span, exc: Exception) -> None:
 class OllamaLLMService:
     provider = "ollama"
 
-    def __init__(self, base_url: str, timeout: float, model: str):
+    def __init__(self, base_url: str, timeout: float, model: str, think: bool):
         self._client = ollama.Client(host=base_url, timeout=timeout)
         self.model = model
+        self.think = think  # thinking models are much slower to start answering
         self.last_usage: dict | None = None
 
     async def stream_chat(self, messages: list[dict], model: str) -> AsyncGenerator[str, None]:
@@ -54,7 +55,10 @@ class OllamaLLMService:
 
         def _sync_stream():
             try:
-                for chunk in self._client.chat(model=self.model, messages=messages, stream=True):
+                stream = self._client.chat(
+                    model=self.model, messages=messages, think=self.think, stream=True
+                )
+                for chunk in stream:
                     loop.call_soon_threadsafe(queue.put_nowait, chunk["message"]["content"])
                     if chunk.get("done"):
                         inp = chunk.get("prompt_eval_count", 0)
@@ -93,7 +97,7 @@ class OllamaLLMService:
             _set_input(span, self.provider, self.model, prompt_messages)
             try:
                 response = await asyncio.to_thread(
-                    self._client.chat, model=self.model, messages=prompt_messages
+                    self._client.chat, model=self.model, messages=prompt_messages, think=self.think
                 )
             except Exception as exc:
                 _set_error(span, exc)
@@ -183,7 +187,10 @@ def get_llm_service():
     if cfg["ollama"]["enabled"]:
         ollama_cfg = cfg["ollama"]
         return OllamaLLMService(
-            ollama_cfg["base_url"], ollama_cfg["timeout"], ollama_cfg["default_model"]
+            ollama_cfg["base_url"],
+            ollama_cfg["timeout"],
+            ollama_cfg["default_model"],
+            ollama_cfg["think"],
         )
     raise RuntimeError(
         "No LLM provider is enabled. Enable Ollama, OpenAI, or Anthropic in Settings."

@@ -1149,6 +1149,13 @@
                         <label>Timeout (seconds)</label>
                         <input type="number" id="ollama-timeout" min="10" max="600" />
                     </div>
+                    <div class="form-group">
+                        <label for="ollama-think">Thinking (better answers, much slower)</label>
+                        <label class="toggle" style="align-self: flex-start">
+                            <input type="checkbox" id="ollama-think" />
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
                     <button class="settings-save-btn" onclick="saveOllama()">Save</button>
                 </div>
 
@@ -1640,6 +1647,7 @@
             document.getElementById('ollama-base-url').value = data.system.ollama.base_url;
             document.getElementById('ollama-model').value = data.system.ollama.default_model;
             document.getElementById('ollama-timeout').value = data.system.ollama.timeout;
+            document.getElementById('ollama-think').checked = data.system.ollama.think;
 
             document.getElementById('openai-enabled').checked = data.system.openai.enabled;
             document.getElementById('openai-key').value = data.system.openai.api_key;
@@ -1680,6 +1688,7 @@
                         base_url: document.getElementById('ollama-base-url').value.trim(),
                         default_model: document.getElementById('ollama-model').value.trim(),
                         timeout: parseInt(document.getElementById('ollama-timeout').value) || 120,
+                        think: document.getElementById('ollama-think').checked,
                     },
                 },
             });

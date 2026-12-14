@@ -20,6 +20,7 @@ DEFAULTS: dict = {
             "base_url": "http://localhost:11434",
             "default_model": "gemma3:1b-it-fp16",
             "timeout": 120,
+            "think": False,
         },
         "openai": {
             "enabled": False,
