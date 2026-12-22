@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete as sql_delete
 
 from app.modules.chat.infrastructure.db_models import ChatSessionORM, ChatMessageORM
-from app.modules.chat.domain.entities import ChatSession, ChatMessage
+from app.modules.chat.domain.entities import DEFAULT_TITLE, ChatSession, ChatMessage
 
 
 def _to_session(orm: ChatSessionORM) -> ChatSession:
@@ -27,7 +27,7 @@ class ChatRepository:
         self.db = db
 
     async def create_session(self, session_id: str, user_id: str) -> ChatSession:
-        orm = ChatSessionORM(id=session_id, user_id=user_id, title="New Chat")
+        orm = ChatSessionORM(id=session_id, user_id=user_id, title=DEFAULT_TITLE)
         self.db.add(orm)
         await self.db.commit()
         await self.db.refresh(orm)

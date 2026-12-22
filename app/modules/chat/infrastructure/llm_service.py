@@ -8,15 +8,23 @@ from opentelemetry.trace import Status, StatusCode
 
 from app.core.observability import tracer
 from app.core.settings_store import load_settings
+from app.modules.chat.domain.entities import DEFAULT_TITLE
 
-TITLE_PROMPT = {
-    "role": "user",
-    "content": (
-        "Summarize this conversation topic in 3 to 5 words. "
-        "Write it in the same language as the user's message. "
-        "Reply with only the title, nothing else."
-    ),
-}
+TITLE_PROMPT = (
+    "<chat>\n{chat}\n</chat>\n\n"
+    "Give this chat a title of 3 to 7 words, so the user can find it again later. "
+    "Say what they asked about and what they wanted to know. "
+    "A greeting, a test or a vague request for help has no topic yet: "
+    f"for those, reply with only: {DEFAULT_TITLE}. "
+    "Reply with only the title, nothing else. "
+    "The title must be in the language the user wrote in, not translated to English."
+)
+
+
+def title_request(messages: list[dict]) -> list[dict]:
+    """The chat goes in as quoted text, or small models mix it up with the instructions."""
+    chat = "\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in messages)
+    return [{"role": "user", "content": TITLE_PROMPT.replace("{chat}", chat)}]
 
 
 def _start_llm_span(provider: str):
@@ -125,13 +133,15 @@ class OllamaLLMService:
                 self.last_usage = usage_holder
 
     async def generate_title(self, messages: list[dict]) -> str:
-        prompt_messages = messages + [TITLE_PROMPT]
+        prompt_messages = title_request(messages)
         with _start_llm_span(self.provider) as span:
             _set_input(span, self.provider, self.model, prompt_messages)
             try:
-                # No thinking for titles: the UI fetches the title once, 2.5 s after the reply
+                # No thinking for titles: the UI fetches the title once, 2.5 s after the reply.
+                # Temperature 0: with sampling, small models sometimes switch language or ramble.
                 response = await asyncio.to_thread(
-                    self._client.chat, model=self.model, messages=prompt_messages, think=False
+                    self._client.chat, model=self.model, messages=prompt_messages, think=False,
+                    options={"temperature": 0},
                 )
             except Exception as exc:
                 _set_error(span, exc)
@@ -166,7 +176,7 @@ class OpenAILLMService:
                 yield chunk.choices[0].delta.content
 
     async def generate_title(self, messages: list[dict]) -> str:
-        prompt_messages = messages + [TITLE_PROMPT]
+        prompt_messages = title_request(messages)
         response = await self._client.chat.completions.create(
             model=self.model, messages=prompt_messages
         )
@@ -200,7 +210,7 @@ class AnthropicLLMService:
 
     async def generate_title(self, messages: list[dict]) -> str:
         response = await self._client.messages.create(
-            model=self.model, max_tokens=100, messages=messages + [TITLE_PROMPT]
+            model=self.model, max_tokens=100, messages=title_request(messages)
         )
         return response.content[0].text.strip()
 

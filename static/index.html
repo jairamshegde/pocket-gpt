@@ -1267,7 +1267,6 @@
         let sessionId = null;
         let currentAbortController = null;
         let isGenerating = false;
-        let sessionMessageCount = 0;
         let activeSessionMenu = null;
         let customProviders = [];
 
@@ -1339,7 +1338,6 @@
             const res = await fetch('/api/sessions', { method: 'POST' });
             const data = await res.json();
             sessionId = data.id;
-            sessionMessageCount = 0;
             history.pushState(null, '', '/session/' + sessionId);
             chatContainer.innerHTML = '';
             addMessage('assistant', 'Hello! How can I help you today?');
@@ -1353,7 +1351,6 @@
                 return;
             }
             sessionId = id;
-            sessionMessageCount = 0;
             const msgsRes = await fetch('/api/sessions/' + id + '/messages');
             const data = await msgsRes.json();
             chatContainer.innerHTML = '';
@@ -1370,7 +1367,6 @@
                         }
                     }
                 });
-                sessionMessageCount = data.messages.filter(m => m.role === 'user').length;
             }
         }
 
@@ -1554,8 +1550,6 @@
             const content = userInput.value.trim();
             if (!content) return;
 
-            const countBefore = sessionMessageCount;
-            sessionMessageCount++;
             userInput.value = '';
             userInput.style.height = 'auto';
             addMessage('user', content);
@@ -1621,7 +1615,8 @@
                     }
                 }
 
-                if (countBefore === 0) {
+                const titleEl = sessionsList.querySelector('[data-id="' + sessionId + '"] .session-title');
+                if (titleEl && titleEl.textContent === 'New Chat') {  // still untitled: the server may name it now
                     setTimeout(async () => {
                         const r = await fetch('/api/sessions/' + sessionId);
                         if (!r.ok) return;

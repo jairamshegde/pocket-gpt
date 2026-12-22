@@ -55,7 +55,7 @@ async def test_ollama_error_marks_span(span_exporter, monkeypatch):
 
 
 async def test_ollama_title_emits_llm_span(span_exporter, monkeypatch):
-    svc = _ollama(monkeypatch, lambda model, messages, think: {"message": {"content": " Greeting chat "}})
+    svc = _ollama(monkeypatch, lambda model, messages, think, options: {"message": {"content": " Greeting chat "}})
     title = await svc.generate_title(MESSAGES)
 
     assert title == "Greeting chat"
@@ -111,7 +111,7 @@ async def test_ollama_think_setting_reaches_chat_not_title(monkeypatch, think):
     monkeypatch.setattr(llm_service, "load_settings", lambda: cfg)
     asked = []
 
-    def fake_chat(model, messages, think, stream=False):
+    def fake_chat(model, messages, think, stream=False, options=None):
         asked.append(think)
         if stream:
             return iter([{"message": {"content": "ok"}, "done": True}])
