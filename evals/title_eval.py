@@ -58,17 +58,15 @@ def parse_verdict(text: str) -> dict:
 
 
 def judge_client() -> AsyncOpenAI:
-    """DeepSeek, with the key saved in Settings."""
-    for provider in load_settings()["system"]["custom_providers"]:
-        if "deepseek" in provider["base_url"]:
-            return AsyncOpenAI(api_key=provider["api_key"], base_url=provider["base_url"])
-    raise SystemExit("Add DeepSeek as a custom provider in Settings to use the judge.")
+    """OpenAI, with the key saved in Settings."""
+    openai = load_settings()["system"]["openai"]
+    return AsyncOpenAI(api_key=openai["api_key"], base_url=openai["base_url"])
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="qwen3.5:4b-mlx")
-    parser.add_argument("--judge", default="deepseek-v4-pro")
+    parser.add_argument("--judge", default="gpt-6-luna")
     parser.add_argument("--prompt", help="Try another title prompt instead of the app's")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--out", required=True, help="JSONL file for the raw results")
@@ -89,7 +87,7 @@ async def main() -> None:
         ]
         title = await llm.generate_title(messages)
         response = await judge.chat.completions.create(
-            model=args.judge, temperature=0,
+            model=args.judge,  # gpt-6-luna only accepts the default temperature
             messages=[{"role": "user", "content": JUDGE_PROMPT.format(**input, title=title)}],
         )
         verdict = parse_verdict(response.choices[0].message.content)
