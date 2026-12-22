@@ -1,8 +1,8 @@
 # Pocket GPT
 
-> One command and BYOK, your assistant is ready.
+> Bring your own model. Trace every reply. Measure what it gets wrong.
 
-Pocket GPT is a self-hosted chat app for people who want to use their own model and see what each call does. Point it at a local Ollama model, an OpenAI-compatible API or Anthropic, and chat from a single-page web UI. Every message is traced, so when a reply is slow or wrong you can open the exact prompt, tokens, latency and error behind it.
+Pocket GPT is a self-hosted chat app for people who want to use their own model and see how well it works. Chat with a local Ollama model, OpenAI, Anthropic or any OpenAI-compatible API. Every message is traced in Arize Phoenix, so when a reply is slow or wrong you can open the exact prompt, tokens, latency and error behind it. Three evals run on the same chat code and measure whether a model remembers earlier facts, keeps following its system prompt in long chats, and gives chats clean titles.
 
 ![Six steps of a chat, with the chat on the left and the matching Phoenix trace on the right](assets/chat-to-trace.gif)
 
@@ -46,7 +46,11 @@ docker compose up -d                                  # Postgres and Phoenix
 uvicorn app.main:app --host 127.0.0.1 --reload
 ```
 
-Open http://127.0.0.1:8000, go to **Settings**, and enable a provider. Cloud providers need an API key. After your first message, open http://localhost:6006 and pick the `pocket-gpt` project to see its trace.
+| Step | Open | Do this |
+|---|---|---|
+| 1. Choose a model | http://127.0.0.1:8000 | Go to **Settings** and enable a provider. Cloud providers need an API key. |
+| 2. Chat | http://127.0.0.1:8000 | Send your first message. |
+| 3. See the trace | http://localhost:6006 | Pick the `pocket-gpt` project. |
 
 ## Observability
 
@@ -77,13 +81,12 @@ Tracing shows what happened in one chat. The evals in `evals/` show how often so
 | `instruction_eval` | Does it keep six system prompt rules with no history, then after 32k tokens? | 60%, then 20% | 85%, then 88% |
 | `title_eval` | Is the title 3 to 7 clean words? Does a chat with no topic stay "New Chat"? | 90%, 100% | not run |
 
-Thinking was off for both models. Three findings:
+Thinking was off for both models. What I found:
 
-- **Lost in the middle:** DeepSeek recalled 95% of facts from the start of a chat, 98% from the end and 78% from the middle. With thinking on, it recalled 149 of 150.
-- **A real bug:** a chat that only said "hi" was titled "Python Learning Help", because the title request included the system prompt. That happened in 15 of 90 test titles, and in none after the fix.
-- **A better title rule:** labelling 40 titles by hand showed that generic titles are hard to find again later. Titles now say what the chat is about and what I wanted. In a blind comparison I preferred the new title in 10 of 14 pairs.
-
-The scores in the table all come from code. `title_eval` also asks a judge model whether the title fits the chat, but on 20 new titles it agreed with my own labels on only 11 to 13, barely better than always saying "good", so its score is left out.
+- **DeepSeek loses facts in the middle of a chat.** It recalled 95% from the start, 78% from the middle and 98% from the end. With thinking on, it got 149 of 150 right.
+- **The system prompt leaked into chat titles.** Mine was about teaching Python, so a chat that only said "hi" became "Python Learning Help". This affected 15 of 90 test titles before the fix and none after.
+- **A useful title needs the topic and the goal.** I learned this by labelling 40 titles by hand. After I changed the app, I preferred the new title in 10 of 14 blind comparisons.
+- **The LLM judge wasn't reliable enough to score titles.** On 20 new titles it agreed with me on 11 to 13, and always saying "good" would have scored 11. Every score in the table comes from code instead.
 
 ```bash
 pip install -r evals/requirements.txt
