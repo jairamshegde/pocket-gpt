@@ -198,10 +198,8 @@ class AnthropicLLMService:
             self.last_usage = {"input": inp, "output": out, "total": inp + out}
 
     async def generate_title(self, messages: list[dict]) -> str:
-        system, conv = self._split_messages(messages)
-        conv = conv + [TITLE_PROMPT]
         response = await self._client.messages.create(
-            model=self.model, max_tokens=100, system=system, messages=conv
+            model=self.model, max_tokens=100, messages=messages + [TITLE_PROMPT]
         )
         return response.content[0].text.strip()
 

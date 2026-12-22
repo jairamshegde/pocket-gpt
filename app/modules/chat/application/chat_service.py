@@ -116,7 +116,8 @@ class ChatService:
             token_output=usage.get("output"),
             token_total=usage.get("total"),
         )
-        result["messages"] = llm_messages + [{"role": "assistant", "content": assistant_content}]
+        # For the title: without the system prompt, or "hi" gets a title about the prompt's topic
+        result["messages"] = llm_messages[1:] + [{"role": "assistant", "content": assistant_content}]
 
     async def get_all_sessions(self) -> list[ChatSession]:
         return await self.repo.get_all_sessions(DEFAULT_USER_ID)
