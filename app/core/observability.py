@@ -3,6 +3,8 @@ import os
 import sys
 
 from opentelemetry import trace
+from opentelemetry.sdk.trace import SpanProcessor
+from opentelemetry.trace import Status, StatusCode
 from pythonjsonlogger.json import JsonFormatter
 
 PROJECT_NAME = "pocket-gpt"
@@ -10,6 +12,21 @@ DEFAULT_COLLECTOR = "http://localhost:6006/v1/traces"
 
 tracer = trace.get_tracer(PROJECT_NAME)
 _tracing_ready = False
+
+
+class _StopIsNotAnError(SpanProcessor):
+    """Clear the error status of cancelled spans.
+
+    Stop cancels the request, and the OpenAI instrumentor reports that as a failed call.
+    OpenTelemetry has no public way to clear an error status, so this uses the private fields.
+    """
+
+    def _on_ending(self, span) -> None:
+        status = span.status
+        if status.status_code is StatusCode.ERROR and (status.description or "").startswith(
+            "CancelledError"
+        ):
+            span._status = Status()
 
 
 def setup_tracing() -> None:
@@ -22,13 +39,14 @@ def setup_tracing() -> None:
         return
     from phoenix.otel import register
 
-    register(
+    provider = register(
         project_name=PROJECT_NAME,
         endpoint=os.getenv("PHOENIX_COLLECTOR_ENDPOINT", DEFAULT_COLLECTOR),
         batch=True,
         auto_instrument=True,
         verbose=False,
     )
+    provider.add_span_processor(_StopIsNotAnError(), replace_default_processor=False)
     _tracing_ready = True
 
 
