@@ -13,6 +13,7 @@ TITLE_PROMPT = {
     "role": "user",
     "content": (
         "Summarize this conversation topic in 3 to 5 words. "
+        "Write it in the same language as the user's message. "
         "Reply with only the title, nothing else."
     ),
 }
