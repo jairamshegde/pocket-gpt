@@ -1,7 +1,8 @@
 """Eval for the session titles the app generates after the first exchange.
 
-Code checks the format, a judge model checks that the title fits the chat. Results go to
-Phoenix as an experiment and to a JSONL file.
+Code checks the format and that only chats without a topic stay "New Chat". A judge model checks
+that the title fits the chat, but it agreed poorly with human labels, so do not rely on its score.
+Results go to Phoenix as an experiment and to a JSONL file.
 
     python -m evals.title_eval --out results.jsonl
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from app.core.settings_store import load_settings
+from app.modules.chat.domain.entities import DEFAULT_TITLE
 from app.modules.chat.infrastructure import llm_service
 from evals.memory_eval import shared_dataset
 
@@ -35,9 +37,11 @@ Reply with JSON only: {{"reason": "<one short sentence>", "good": true or false}
 
 
 def format_problems(title: str) -> list[str]:
-    """What breaks the '3 to 5 words, only the title' instruction. Empty means it passed."""
+    """What breaks the '3 to 7 words, only the title' instruction. Empty means it passed."""
+    if title == DEFAULT_TITLE:
+        return []
     problems = []
-    if not 3 <= len(title.split()) <= 5:
+    if not 3 <= len(title.split()) <= 7:
         problems.append("length")
     if "\n" in title:
         problems.append("line_break")
@@ -67,18 +71,27 @@ async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="qwen3.5:4b-mlx")
     parser.add_argument("--judge", default="gpt-6-luna")
-    parser.add_argument("--prompt", help="Try another title prompt instead of the app's")
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--prompt", help="Try another title prompt instead of the app's; put {chat} where the chat goes")
+    parser.add_argument("--repeats", type=int, default=1)  # Ollama titles use temperature 0
     parser.add_argument("--out", required=True, help="JSONL file for the raw results")
     args = parser.parse_args()
 
     from phoenix.client import AsyncClient
 
     if args.prompt:
-        llm_service.TITLE_PROMPT = {"role": "user", "content": args.prompt}
+        if "{chat}" not in args.prompt:
+            parser.error("--prompt needs {chat} where the chat goes")
+        llm_service.TITLE_PROMPT = args.prompt
     ollama = load_settings()["system"]["ollama"]
     llm = llm_service.OllamaLLMService(ollama["base_url"], 120, args.model, think=False)
     judge = judge_client()
+
+    async def ask_judge(input, title) -> dict:
+        response = await judge.chat.completions.create(
+            model=args.judge,  # gpt-6-luna only accepts the default temperature
+            messages=[{"role": "user", "content": JUDGE_PROMPT.format(**input, title=title)}],
+        )
+        return parse_verdict(response.choices[0].message.content)
 
     async def task(input):
         messages = [
@@ -86,18 +99,22 @@ async def main() -> None:
             {"role": "assistant", "content": input["assistant"]},
         ]
         title = await llm.generate_title(messages)
-        response = await judge.chat.completions.create(
-            model=args.judge,  # gpt-6-luna only accepts the default temperature
-            messages=[{"role": "user", "content": JUDGE_PROMPT.format(**input, title=title)}],
-        )
-        verdict = parse_verdict(response.choices[0].message.content)
-        result = {"title": title, "problems": format_problems(title), **verdict}
+        untitled = title == DEFAULT_TITLE
+        topic_ok = untitled == (input["kind"] == "vague")
+        if untitled:  # nothing for the judge to read
+            verdict = {"good": topic_ok, "reason": "Left untitled, checked by code"}
+        else:
+            verdict = await ask_judge(input, title)
+        result = {"title": title, "problems": format_problems(title), "topic_ok": topic_ok, **verdict}
         out.write(json.dumps({**input, **result}, ensure_ascii=False) + "\n")
         out.flush()
         return result
 
     def format_ok(output) -> bool:
         return not output["problems"]
+
+    def waits_for_topic(output) -> bool:
+        return output["topic_ok"]
 
     def fits_chat(output) -> dict:
         return {"score": float(output["good"]), "label": "good" if output["good"] else "bad",
@@ -110,11 +127,11 @@ async def main() -> None:
         client = AsyncClient(base_url="http://localhost:6006")
         dataset = await shared_dataset(client, "titles", examples)
         await client.experiments.run_experiment(
-            dataset=dataset, task=task, evaluators=[format_ok, fits_chat],
+            dataset=dataset, task=task, evaluators=[format_ok, waits_for_topic, fits_chat],
             experiment_name=f"titles {args.model}",
             experiment_metadata={
                 "model": args.model, "judge": args.judge,
-                "prompt": llm_service.TITLE_PROMPT["content"],
+                "prompt": llm_service.TITLE_PROMPT,
             },
             concurrency=4, repetitions=args.repeats, timeout=120,
         )
