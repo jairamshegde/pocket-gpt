@@ -67,6 +67,29 @@ chat_turn                 session id, your message, the reply, provider, model
 
 The server also writes JSON logs, and each LLM call line carries the `trace_id` of its Phoenix trace. Logs never contain message text or API keys, and the app keeps working if Phoenix is down.
 
+## Evals
+
+Tracing shows what happened in one chat. The evals in `evals/` show how often something goes wrong. They run the app's own chat code and save each run to Phoenix, so models can be compared question by question.
+
+| Eval | Question | Qwen 3.5 4B (local) | DeepSeek V4 Flash |
+|---|---|---|---|
+| `memory_eval` | Does it recall a fact from earlier in a chat of up to 32k tokens? | 67% | 84% |
+| `instruction_eval` | Does it keep six system prompt rules with no history, then after 32k tokens? | 60%, then 20% | 85%, then 88% |
+| `title_eval` | Is the session title 3 to 5 clean words? | 97% | not run |
+
+Thinking was off for both models. Two findings:
+
+- **Lost in the middle:** DeepSeek recalled 95% of facts from the start of a chat, 98% from the end and 78% from the middle. With thinking on, it recalled 149 of 150.
+- **A real bug:** a chat that only said "hi" was titled "Python Learning Help", because the title request included the system prompt. That happened in 15 of 90 test titles, and in none after the fix.
+
+These scores all come from code. `title_eval` also asks a judge model whether the title fits the chat, but on 20 new titles it agreed with my own labels on only 11 to 13, barely better than always saying "good", so its score is left out.
+
+```bash
+pip install -r evals/requirements.txt
+docker compose up -d phoenix
+python -m evals.memory_eval --lengths 2000 --haystacks 2 --out results.jsonl   # short run, about a minute
+```
+
 ## What I learned
 
 - **Hidden thinking looks like a broken app.** Qwen 3.5 wrote 2,116 thinking tokens before answering a two-sentence question, so the first text took 55.6 s. With thinking off it took 1.8 s. It is now off by default, with a switch in Settings.
