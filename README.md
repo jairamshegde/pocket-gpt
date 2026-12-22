@@ -65,11 +65,7 @@ chat_turn                 session id, your message, the reply, provider, model
 | Press Stop | `stream.stopped = true` on `chat_turn` |
 | Hit a provider error | An error status and the exception on the trace |
 
-With OpenAI-compatible providers, a stopped reply also shows a `CancelledError` on the inner `ChatCompletion` span. Check `stream.stopped` to tell a Stop from a real failure.
-
-The server writes JSON logs to stdout, one line per HTTP request and per LLM call (provider, model, tokens, latency). LLM call lines carry a `trace_id`; paste it into Phoenix's search to jump to the matching trace. Logs never contain message text or API keys.
-
-The app keeps working if Phoenix is not running; spans are just dropped. To send them elsewhere, set `PHOENIX_COLLECTOR_ENDPOINT` (default `http://localhost:6006/v1/traces`).
+The server also writes JSON logs, and each LLM call line carries the `trace_id` of its Phoenix trace. Logs never contain message text or API keys, and the app keeps working if Phoenix is down.
 
 ## What I learned
 
