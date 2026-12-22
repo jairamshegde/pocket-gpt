@@ -46,7 +46,11 @@ docker compose up -d                                  # Postgres and Phoenix
 uvicorn app.main:app --host 127.0.0.1 --reload
 ```
 
-Open http://127.0.0.1:8000, go to **Settings**, and enable a provider. Cloud providers need an API key. After your first message, open http://localhost:6006 and pick the `pocket-gpt` project to see its trace.
+| Step | Open | Do this |
+|---|---|---|
+| 1. Choose a model | http://127.0.0.1:8000 | Go to **Settings** and enable a provider. Cloud providers need an API key. |
+| 2. Chat | http://127.0.0.1:8000 | Send your first message. |
+| 3. See the trace | http://localhost:6006 | Pick the `pocket-gpt` project. |
 
 ## Observability
 
