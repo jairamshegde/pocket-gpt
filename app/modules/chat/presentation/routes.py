@@ -10,6 +10,7 @@ from app.modules.chat.infrastructure.database import get_db, AsyncSessionLocal
 from app.modules.chat.infrastructure.repository import ChatRepository
 from app.modules.chat.infrastructure.llm_service import get_llm_service
 from app.modules.chat.application.chat_service import ChatService
+from app.modules.chat.domain.entities import DEFAULT_TITLE
 from app.modules.chat.presentation.schemas import (
     SessionResponse,
     ChatRequest,
@@ -86,7 +87,7 @@ async def chat(
     background_tasks: BackgroundTasks,
     service: ChatService = Depends(get_llm_chat_service),
 ):
-    await service.get_session(session_id)
+    session = await service.get_session(session_id)
 
     result = {}
 
@@ -98,7 +99,7 @@ async def chat(
                     if await raw_request.is_disconnected():
                         break
                     yield chunk
-            if result.get("is_first_exchange") and result.get("messages"):
+            if session.title == DEFAULT_TITLE and result.get("messages"):
                 background_tasks.add_task(
                     _title_background, session_id, result["messages"]
                 )

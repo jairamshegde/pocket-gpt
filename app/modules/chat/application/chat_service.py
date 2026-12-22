@@ -6,7 +6,7 @@ import uuid
 from contextlib import aclosing
 from typing import AsyncGenerator
 
-from app.modules.chat.domain.entities import ChatSession, ChatMessage
+from app.modules.chat.domain.entities import DEFAULT_TITLE, ChatSession, ChatMessage
 from app.modules.chat.domain.exceptions import ChatSessionNotFoundError
 from app.modules.chat.application.ports import ChatRepositoryPort, LLMServicePort
 from app.core.config import DEFAULT_USER_ID
@@ -94,7 +94,6 @@ class ChatService:
     ) -> AsyncGenerator[str, None]:
         await self.repo.add_message(session_id, "user", user_content)
         messages = await self.repo.get_messages(session_id)
-        result["is_first_exchange"] = len(messages) == 1
         system_prompt = load_settings()["system"]["system_prompt"]
         llm_messages = [{"role": "system", "content": system_prompt}]
         llm_messages += [{"role": m.role, "content": m.content} for m in messages]
@@ -136,4 +135,8 @@ class ChatService:
             span.set_attribute("session.id", session_id)
             title = await self._llm.generate_title(messages)
             span.set_attribute("output.value", title)
-        await self.repo.update_session_title(session_id, title)
+        if title.strip(" .\"'").casefold() == DEFAULT_TITLE.casefold():
+            return  # no topic yet: try again after the next message
+        session = await self.repo.get_session(session_id)
+        if session and session.title == DEFAULT_TITLE:  # the user may have renamed it meanwhile
+            await self.repo.update_session_title(session_id, title)
