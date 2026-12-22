@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+DEFAULT_TITLE = "New Chat"  # also means: no topic yet, so the chat still needs a title
+
 
 @dataclass
 class ChatMessage:
@@ -18,6 +20,6 @@ class ChatMessage:
 class ChatSession:
     id: str
     user_id: str
-    title: str = "New Chat"
+    title: str = DEFAULT_TITLE
     created_at: datetime | None = None
     messages: list[ChatMessage] = field(default_factory=list)
